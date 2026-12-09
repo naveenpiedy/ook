@@ -19,7 +19,8 @@ from ook.cli import build_app
 from ook.core import db
 from ook.core.enrich import enrich_all
 from ook.core.errors import NoResultError, OokError
-from ook.core.plugins.series import _released, series
+from ook.core.plugins.series import series
+from ook.core.series import released
 
 
 def progress(result, name):
@@ -192,7 +193,7 @@ def test_a_name_matching_none_is_refused(library):
 ])
 def test_released(release_date, release_year, expected):
     entry = {"release_date": release_date, "release_year": release_year}
-    assert _released(entry, date.today()) is expected
+    assert released(entry, date.today()) is expected
 
 
 # ------------------------------------------------------------------ the CLI

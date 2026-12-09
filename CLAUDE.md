@@ -12,7 +12,7 @@ machine-specific in the repo.
 
 ```bash
 uv sync                          # includes dev deps (pytest)
-uv run pytest                    # ~590 tests, ~100s, no network
+uv run pytest                    # ~610 tests, ~105s, no network
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
 uv run ook resolve               # place rows on Hardcover books (network)
@@ -47,7 +47,8 @@ real library without asking.
 | `src/ook/core/plugins/books.py` | The book card |
 | `src/ook/core/plugins/corrections.py` | disagreements, correct, corrections |
 | `src/ook/core/plugins/stats.py` | stats: counts by year or month, and the rules for what is unknown |
-| `src/ook/core/plugins/series.py` | series: which entries are a series' books, and what is next |
+| `src/ook/core/series.py`, `plugins/series.py` | Which entries are a series' books, and what is next; shared with pick |
+| `src/ook/core/plugins/pick.py` | pick: filters and the ranking, each pick with its reasons |
 | `src/ook/core/exporting.py`, `plugins/exports.py` | to-read-export: Goodreads-format files for each site |
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
@@ -210,10 +211,11 @@ only with Naveen.
 | `to-read-export` | A Goodreads-format CSV per site of the to-read books it lacks |
 | `stats` | Reads, re-reads, DNFs, pages, formats, ratings and pace by year or month |
 | `series` | Series in progress and the next book of each, or one series in full |
+| `pick` | What to read next from the to-read list, by mood, genre and length, with reasons |
 
 Over MCP: `describe_schema`, `overview`, `query`, `sync`, `correct` and
-`to_read_export` are listed; `book`, `stats`, `series`, `disagreements`
-and `corrections` are found by search.
+`to_read_export` are listed; `book`, `stats`, `series`, `pick`,
+`disagreements` and `corrections` are found by search.
 Prompts: year_in_review, what_should_i_read_next, taste_profile,
 author_deep_dive, catch_up. The README has the banner, install, getting
 started, merge rules, tables and configuration.
@@ -235,25 +237,25 @@ the other sites lack.
 
 ## Next steps
 
-In this order unless Naveen says otherwise. Each is planned and agreed with
-him before building, and paused after.
+In this order unless Naveen says otherwise (he set it on 2026-12-09: taste,
+year in review, docs; the recommendation engine waits). Each is planned and
+agreed with him before building, and paused after.
 
-1. **`pick`**: from the to-read list, by mood, genre, length; the next book
-   of a series in progress first.
-2. **`taste`**: authors, genres, moods (community and the reader's own)
+1. **`taste`**: authors, genres, moods (community and the reader's own)
    rated above or below the reader's average, shrunk towards the average
-   for small samples.
-3. **Year-in-review report**: an HTML page with covers and charts, written
+   for small samples. Once built, it can add genre and mood fit to pick's
+   ranking: raise that with Naveen when planning it.
+2. **Year-in-review report**: an HTML page with covers and charts, written
    under the output folder.
-4. **Recommendation engine.** Open decision for Naveen: rank only the
+3. **Docs**: a query cookbook whose SQL runs as tests (as Summer's does), a
+   CLI guide, an MCP guide and a data-model page.
+4. **Recommendation engine** (waiting). Open decision for Naveen: rank only the
    to-read list, or also discover books not in the library. Sketch: a small,
    explainable model learned from ~58 rated books (feature averages with
    shrinkage) scores candidates; candidates for discovery come from series
    in progress, favourite authors, Hardcover lists holding favourites, then
    Open Library subjects, cached; a "not interested" table keeps rejected
    suggestions away; check it by hiding the last 10 rated books.
-5. **Docs**: a query cookbook whose SQL runs as tests (as Summer's does), a
-   CLI guide, an MCP guide and a data-model page.
 
 Small things to keep in mind: new read tools want a line in the MCP prompts
 that should use them; the MCP prompts mention tables by name, so renaming a
@@ -282,7 +284,17 @@ with the most users, omnibus flags only breaking ties (Hardcover marks The
 Lost Hero one) -- so the rule can change without refetching. A position
 with only duplicate records is skipped (a misnumbered translation); an
 undated book borrows its duplicates' dates, else is upcoming, never
-inferred from later books (Camp Half-Blood is a reading order). The
+inferred from later books (Camp Half-Blood is a reading order).
+Then pick: the series logic moved to `core/series.py` so pick shares it.
+Ranking, as agreed: next in a series in progress first, then the reader's
+average for the author (an unread author counts as the overall average),
+then Hardcover readers' rating, then longest waiting. Moods must all match;
+a genre matches as part of a name, "-our" folded to "-or"; short is under
+250 pages, long over 450; unpublished books are never picked. A later
+book of its main series waits while an earlier published one is on the
+to-read list, whatever the filters, Discworld included (Naveen's call),
+unless it is next in a series in progress; the earlier book's reasons name
+what follows it. The
 series fields come from introspecting Hardcover's API: its docs site
 refuses automated fetches.
 Hardcover's API: `me`, `user_books` with `user_book_reads`, `lists`,

@@ -400,6 +400,7 @@ def test_exactly_these_builtins_are_offered_over_mcp():
         "describe_schema": "read",
         "disagreements": "read",
         "overview": "read",
+        "pick": "read",
         "query": "read",
         "series": "read",
         "stats": "read",
