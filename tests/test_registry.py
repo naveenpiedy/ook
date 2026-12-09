@@ -394,6 +394,7 @@ def test_exactly_these_builtins_are_offered_over_mcp():
     found = registry.discover()
     offered = {name: item.access for name, item in found.items() if item.mcp}
     assert offered == {
+        "book": "read",
         "describe_schema": "read",
         "overview": "read",
         "query": "read",

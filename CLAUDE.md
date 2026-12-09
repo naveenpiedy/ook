@@ -38,6 +38,7 @@ real library without asking.
 | `src/ook/core/enrich.py` | Book and edition metadata, with fallbacks for thin records |
 | `src/ook/core/merge.py` | The merge rules, and rebuilding the library tables |
 | `src/ook/core/sync.py` | Fetching the Hardcover library through the API |
+| `src/ook/core/plugins/books.py` | The book card |
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
 | `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`; a test checks they match |
@@ -179,6 +180,14 @@ Work goes step by step: plan agreed first, pause after each step.
    is deliberately not offered. The extension cannot see `.env`, so the
    manifest passes the library path (required), the token and both
    priorities.
-7. Plugins: not ported by default. Brainstorm what is useful for books
-   first; Naveen does not want Summer's set copied for its own sake.
+7. Plugins: not ported by default; Naveen does not want Summer's set copied
+   for its own sake. Brainstormed 2026-12-09, in order of usefulness: book
+   card, disagreements + corrections (Hogfather's edition is wrong on all
+   three sites), to-read export across sites, stats, series progress,
+   pick, taste (with shrinkage), year-in-review HTML report. Also to do:
+   merge shelves/tags/lists into one table, and StoryGraph's own moods/pace.
+   - **Done (2026-12-09): `book`**, the book card: a title (forgiving) or
+     book_id; merged book, each site's row and how it was matched, every
+     read with its edition and which sites named it, editions, metadata
+     with where it came from. Ambiguous titles list candidates, never guess.
 8. A recommendation engine, after that.

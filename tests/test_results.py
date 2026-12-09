@@ -82,6 +82,7 @@ def test_there_are_read_plugins_to_check():
 #: plugin would go unchecked, which is how a mislabelled one would slip out.
 SAMPLE_ARGUMENTS = {
     "query": {"sql": "SELECT title FROM staged_books"},
+    "book": {"which": "Mort"},
 }
 
 

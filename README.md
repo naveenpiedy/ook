@@ -70,10 +70,15 @@ books, statuses, ratings, and every read with the edition read, re-reads
 included -- without exporting again. Goodreads and StoryGraph have no API:
 for those, export again and run `ook ingest`.
 
+`ook book <title>` shows everything about one book: your status and rating,
+every read and its edition, what each site says, and how each site's row was
+matched -- the quickest way to see why something merged as it did.
+
 Then ask it things:
 
 ```console
 $ ook overview
+$ ook book hogfather
 $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 'read' GROUP BY 1 ORDER BY 2 DESC"
 ```
 

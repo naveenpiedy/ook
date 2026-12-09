@@ -137,7 +137,7 @@ def with_extras():
 # ------------------------------------------------------------ what is offered
 
 #: Every built-in plugin a client can call.
-EXPOSED = ["describe_schema", "overview", "query", "sync"]
+EXPOSED = ["book", "describe_schema", "overview", "query", "sync"]
 
 #: What the tool list shows: the core read tools, every write tool, and the
 #: pair that finds and runs the rest.
@@ -468,3 +468,14 @@ def test_sync_is_annotated_as_reaching_out_but_not_destroying(library, output_di
     assert (sync.read_only_hint, sync.destructive_hint, sync.idempotent_hint, sync.open_world_hint) == (
         False, False, True, True,
     )
+
+
+def test_search_finds_the_book_card(library, output_dir):
+    result = run(_call(serve(library, output_dir), "search_tools", {"query": "everything about one book and its reads"}))
+    assert "### book" in _text(result)
+
+
+def test_the_book_card_over_mcp(library, output_dir):
+    result = run(_call(serve(library, output_dir), "call_tool", {"name": "book", "arguments": {"which": "mort"}}))
+    assert not result.is_error, _text(result)
+    assert result.structured_content["title"] == "Mort"
