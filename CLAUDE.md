@@ -201,8 +201,7 @@ Work goes step by step: plan agreed first, pause after each step.
    for its own sake. Brainstormed 2026-12-09, in order of usefulness: book
    card, disagreements + corrections (Hogfather's edition is wrong on all
    three sites), to-read export across sites, stats, series progress,
-   pick, taste (with shrinkage), year-in-review HTML report. Also to do:
-   merge shelves/tags/lists into one table, and StoryGraph's own moods/pace.
+   pick, taste (with shrinkage), year-in-review HTML report.
    - **Done (2026-12-09): `book`**, the book card: a title (forgiving) or
      book_id; merged book, each site's row and how it was matched, every
      read with its edition and which sites named it, editions, metadata
@@ -216,4 +215,13 @@ Work goes step by step: plan agreed first, pause after each step.
      never touched by import/sync), applied by the merge on top of its
      rules; an edition can be an ISBN, a Hardcover edition id or a site
      name. On the real library: 16 status, 17 edition, 0 rating, 0 date.
+   - **Done (2026-12-09): the data gaps.** `book_shelves` combines
+     Goodreads shelves, StoryGraph tags and Hardcover lists, one shelf per
+     letters-and-digits key, named the way Hardcover names it if any book
+     has it there (one name per shelf across the library); Goodreads'
+     read/to-read/currently-reading are statuses and left out.
+     `my_impressions` holds what the reader recorded (StoryGraph moods,
+     pace, character questions; Hardcover moods and warnings from the
+     export -- sync's API gives none). Both built by the merge, both on the
+     book card. Real library: 14 shelves, impressions for 13 books.
 8. A recommendation engine, after that.

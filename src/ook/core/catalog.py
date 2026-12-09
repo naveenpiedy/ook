@@ -34,6 +34,8 @@ PUBLIC_RELATIONS = (
     "editions",
     "book_contributors",
     "book_series",
+    "book_shelves",
+    "my_impressions",
     "book_identity",
     "corrections",
 )

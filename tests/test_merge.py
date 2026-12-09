@@ -451,3 +451,55 @@ def test_a_record_with_no_author_anywhere_borrows_nothing(conn):
     assert db.query("SELECT donor_book_id FROM metadata_fallbacks WHERE hardcover_book_id = 501") == [
         {"donor_book_id": None}
     ]
+
+
+# ------------------------------------------------------------------ shelves and impressions
+
+def shelves_of(book_id: int) -> list[tuple[str, list[str]]]:
+    return [
+        (row["shelf"], row["sources"])
+        for row in db.query("SELECT shelf, sources FROM book_shelves WHERE book_id = ? ORDER BY shelf", [book_id])
+    ]
+
+
+def test_one_shelf_across_sites_is_one_row(library):
+    """Goodreads' "discworld", StoryGraph's "discworld", Hardcover's "Discworld"."""
+    assert shelves_of(501) == [
+        ("Discworld", ["goodreads", "storygraph", "hardcover"]),
+        ("Favorites", ["goodreads", "storygraph", "hardcover"]),
+    ]
+
+
+def test_hardcover_names_the_shelf_when_it_has_it(library):
+    assert shelves_of(502) == [("Batman", ["goodreads", "hardcover"]), ("Comics", ["goodreads", "hardcover"])]
+
+
+def test_a_shelf_has_one_name_across_the_library(library):
+    """Hogfather is on Discworld only on StoryGraph, but Hardcover names the
+    shelf on Mort, so it is "Discworld" everywhere."""
+    assert shelves_of(800) == [("Discworld", ["storygraph"])]
+
+
+def test_a_shelf_hardcover_never_names_keeps_the_first_sites_name(library):
+    library.execute("UPDATE staging_goodreads SET shelves = ['cosy-crime'] WHERE goodreads_book_id = 1005")
+    merge.merge_all()
+    assert shelves_of(505) == [("cosy crime", ["goodreads"])]
+
+
+def test_goodreads_status_shelves_are_not_shelves(library):
+    assert shelves_of(700) == [("Discworld", ["goodreads"])]  # to-read left out
+    assert shelves_of(600) == []  # currently-reading left out
+
+
+def test_your_impressions_combine_storygraph_and_hardcover(library):
+    [mine] = db.query("SELECT * FROM my_impressions WHERE book_id = 501")
+    assert mine["moods"] == ["adventurous", "funny"]
+    assert (mine["pace"], mine["plot_or_character_driven"], mine["flawed_characters"]) == (
+        "fast", "A mix", "It's complicated",
+    )
+    assert mine["sources"] == ["storygraph", "hardcover"]
+
+
+def test_only_books_with_impressions_have_a_row(library):
+    books = {row["book_id"] for row in db.query("SELECT book_id FROM my_impressions")}
+    assert books == {501}

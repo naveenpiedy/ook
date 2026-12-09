@@ -104,3 +104,10 @@ def test_a_dnf_shows_as_such(library):
     card = book("Earnest")
     assert card.status == "dnf"
     assert [r.status for r in card.reads] == ["dnf"]
+
+
+def test_the_card_shows_your_shelves_and_impressions(library):
+    card = book("Mort")
+    assert card.shelves == ["Discworld", "Favorites"]
+    assert card.my_impressions[:2] == ["moods: adventurous, funny", "pace: fast"]
+    assert book("Piranesi").my_impressions == []

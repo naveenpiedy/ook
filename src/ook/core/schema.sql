@@ -459,6 +459,33 @@ CREATE TABLE IF NOT EXISTS book_series (
     hardcover_series_id BIGINT
 );
 
+-- Shelves: Goodreads shelves, StoryGraph tags and Hardcover lists, as one.
+-- The same shelf on several sites is one row, matched on letters and digits
+-- alone, so "murder-mysteries" and "Murder Mysteries" are one shelf.
+CREATE TABLE IF NOT EXISTS book_shelves (
+    book_id   BIGINT NOT NULL,
+    shelf     VARCHAR NOT NULL,
+    shelf_key VARCHAR NOT NULL,
+    sources   VARCHAR[] NOT NULL,
+    PRIMARY KEY (book_id, shelf_key)
+);
+
+-- What the reader recorded about a book, as opposed to the community's
+-- genres and moods on books: StoryGraph's review questions, and moods and
+-- content warnings tagged on either site.
+CREATE TABLE IF NOT EXISTS my_impressions (
+    book_id                      BIGINT PRIMARY KEY,
+    moods                        VARCHAR[] NOT NULL,
+    pace                         VARCHAR,
+    plot_or_character_driven     VARCHAR,
+    strong_character_development VARCHAR,
+    loveable_characters          VARCHAR,
+    diverse_characters           VARCHAR,
+    flawed_characters            VARCHAR,
+    content_warnings             VARCHAR[] NOT NULL,
+    sources                      VARCHAR[] NOT NULL
+);
+
 -- ============================================================ descriptions
 --
 -- Read back by describe_schema, which is how an agent learns what a column
@@ -787,3 +814,21 @@ COMMENT ON COLUMN corrections.read_finished IS 'For an edition: the finish date 
 COMMENT ON COLUMN corrections.value IS 'The corrected value: a status, a rating out of 5 (NULL for unrated), or a Hardcover edition id.';
 COMMENT ON COLUMN corrections.note IS 'Why, if you said.';
 COMMENT ON COLUMN corrections.created_at IS 'When the correction was made.';
+
+COMMENT ON TABLE book_shelves IS 'Your shelves: Goodreads shelves, StoryGraph tags and Hardcover lists combined, one row per book per shelf. A shelf on several sites is one row. Goodreads'' read, to-read and currently-reading shelves are statuses, so they are in books.status instead.';
+COMMENT ON COLUMN book_shelves.book_id IS 'The book. Joins to books.book_id.';
+COMMENT ON COLUMN book_shelves.shelf IS 'The shelf''s name, e.g. Discworld, Murder Mysteries.';
+COMMENT ON COLUMN book_shelves.shelf_key IS 'The name as letters and digits only, lower-cased: how the same shelf is recognised across sites.';
+COMMENT ON COLUMN book_shelves.sources IS 'The sites that have the book on this shelf.';
+
+COMMENT ON TABLE my_impressions IS 'What you recorded about a book yourself, as opposed to the community''s genres and moods in books: the moods, pace and character questions from your StoryGraph reviews, and moods and content warnings you tagged on StoryGraph or Hardcover. One row per book you recorded something for.';
+COMMENT ON COLUMN my_impressions.book_id IS 'The book. Joins to books.book_id.';
+COMMENT ON COLUMN my_impressions.moods IS 'Moods you gave it, lower-cased, e.g. funny, adventurous.';
+COMMENT ON COLUMN my_impressions.pace IS 'Pace you gave it on StoryGraph: slow, medium or fast.';
+COMMENT ON COLUMN my_impressions.plot_or_character_driven IS 'Plot, Character or A mix, from StoryGraph.';
+COMMENT ON COLUMN my_impressions.strong_character_development IS 'Your answer on StoryGraph, e.g. Yes, It''s complicated.';
+COMMENT ON COLUMN my_impressions.loveable_characters IS 'Your answer on StoryGraph.';
+COMMENT ON COLUMN my_impressions.diverse_characters IS 'Your answer on StoryGraph.';
+COMMENT ON COLUMN my_impressions.flawed_characters IS 'Your answer on StoryGraph.';
+COMMENT ON COLUMN my_impressions.content_warnings IS 'Content warnings you recorded.';
+COMMENT ON COLUMN my_impressions.sources IS 'The sites these came from.';

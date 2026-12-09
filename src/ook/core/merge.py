@@ -494,21 +494,119 @@ def merge_all() -> Merged:
         contributors.extend(_contributors(book_id, own, donor, rows, source_priority))
         series.extend(_series(book_id, own, donor, rows, source_priority))
 
+    shelves, impressions = _shelves_and_impressions()
+
     conn = db.get_connection()
     conn.execute("BEGIN TRANSACTION")
     try:
-        for table in ("books", "reads", "editions", "book_contributors", "book_series"):
+        for table in ("books", "reads", "editions", "book_contributors", "book_series",
+                      "book_shelves", "my_impressions"):
             conn.execute(f"DELETE FROM {table}")
         db.insert_rows("books", books)
         db.insert_rows("reads", reads)
         db.insert_rows("editions", list(editions.values()))
         db.insert_rows("book_contributors", contributors)
         db.insert_rows("book_series", series)
+        db.insert_rows("book_shelves", shelves)
+        db.insert_rows("my_impressions", impressions)
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
         raise
     return Merged(books=len(books), reads=len(reads), editions=len(editions))
+
+
+# ------------------------------------------------------------------ shelves and impressions
+
+#: Goodreads' built-in shelves. They are statuses, already in books.status.
+STATUS_SHELVES = frozenset({"read", "toread", "currentlyreading"})
+
+#: The StoryGraph review questions kept in my_impressions, by column.
+_QUESTIONS = (
+    "pace", "plot_or_character_driven", "strong_character_development",
+    "loveable_characters", "diverse_characters", "flawed_characters",
+)
+
+
+def _shelf_key(name: str) -> str:
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def _shelf_name(forms: list[tuple[str, str]]) -> str:
+    """The name to show for a shelf the sites spell differently.
+
+    Hardcover's list name if any book has one -- it is the one written as a
+    title, "Murder Mysteries" -- otherwise the first site's tag with its
+    hyphens as spaces.
+    """
+    for source, name in forms:
+        if source == "hardcover":
+            return name
+    return forms[0][1].replace("-", " ").replace("_", " ")
+
+
+def _shelves_and_impressions() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Every site's shelves, and the reader's own impressions, per book."""
+    rows = db.query(
+        """
+        SELECT i.source, i.hardcover_book_id, i.lookup_key,
+               g.shelves AS goodreads_shelves,
+               s.tags AS storygraph_tags, s.moods AS storygraph_moods,
+               s.content_warnings AS storygraph_warnings,
+               s.pace, s.plot_or_character_driven, s.strong_character_development,
+               s.loveable_characters, s.diverse_characters, s.flawed_characters,
+               h.lists AS hardcover_lists, h.moods AS hardcover_moods,
+               h.content_warnings AS hardcover_warnings
+        FROM book_identity i
+        LEFT JOIN staging_goodreads g ON i.source = 'goodreads' AND g.row_number = i.row_number
+        LEFT JOIN staging_storygraph s ON i.source = 'storygraph' AND s.row_number = i.row_number
+        LEFT JOIN staging_hardcover h ON i.source = 'hardcover' AND h.row_number = i.row_number
+        ORDER BY list_position(['goodreads', 'storygraph', 'hardcover'], i.source), i.row_number
+        """
+    )
+    shelves: dict[tuple[int, str], dict[str, Any]] = {}
+    impressions: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        book_id = row["hardcover_book_id"] or _local_id(row["lookup_key"])
+        source = row["source"]
+        names = (row["goodreads_shelves"] or []) + (row["storygraph_tags"] or []) + (row["hardcover_lists"] or [])
+        for name in names:
+            key = _shelf_key(name)
+            if not key or (source == "goodreads" and key in STATUS_SHELVES):
+                continue
+            entry = shelves.setdefault((book_id, key), {"book_id": book_id, "shelf_key": key, "forms": [], "sources": set()})
+            entry["forms"].append((source, name.strip()))
+            entry["sources"].add(source)
+
+        moods = [m.lower() for m in (row["storygraph_moods"] or []) + (row["hardcover_moods"] or [])]
+        warnings = (row["storygraph_warnings"] or []) + (row["hardcover_warnings"] or [])
+        answers = {q: row[q] for q in _QUESTIONS if row[q]}
+        if not (moods or warnings or answers):
+            continue
+        mine = impressions.setdefault(
+            book_id,
+            {"book_id": book_id, "moods": [], "content_warnings": [], "sources": set(), **{q: None for q in _QUESTIONS}},
+        )
+        mine["moods"] += [m for m in moods if m not in mine["moods"]]
+        mine["content_warnings"] += [w for w in warnings if w not in mine["content_warnings"]]
+        for question, answer in answers.items():
+            mine[question] = mine[question] or answer
+        mine["sources"].add(source)
+
+    # One name per shelf across the whole library, not per book: a shelf
+    # Hardcover names on any book is named that way on every book.
+    forms_by_key: dict[str, list[tuple[str, str]]] = {}
+    for entry in shelves.values():
+        forms_by_key.setdefault(entry["shelf_key"], []).extend(entry["forms"])
+    names = {key: _shelf_name(forms) for key, forms in forms_by_key.items()}
+    shelf_rows = [
+        {"book_id": e["book_id"], "shelf": names[e["shelf_key"]], "shelf_key": e["shelf_key"],
+         "sources": _ordered(e["sources"])}
+        for e in shelves.values()
+    ]
+    for mine in impressions.values():
+        mine["sources"] = _ordered(mine["sources"])
+    return shelf_rows, list(impressions.values())
 
 
 def _correct_editions(reads: list[MergedRead], fixes: list[dict[str, Any]]) -> None:

@@ -1,27 +1,36 @@
 # ook
 
-Query, analyse and explore your reading from Goodreads, StoryGraph and
-Hardcover -- from a CLI now, and from an LLM agent over MCP later. Named after
-the Librarian of Unseen University.
+[![tests](https://github.com/naveenpiedy/ook/actions/workflows/tests.yml/badge.svg)](https://github.com/naveenpiedy/ook/actions/workflows/tests.yml)
 
-> **Status: steps 1-6 of the build.** Importing all three sites, working out
-> which book each row is, merging them into one library of books, reads and
-> editions, fetching metadata and covers, syncing from Hardcover and the MCP
-> server all work. Book-specific analyses and recommendations come next.
+Query, analyse and explore your reading -- from Goodreads, StoryGraph and
+Hardcover at once -- from a CLI, or from an AI assistant over MCP. Both call
+the same functions, so neither can drift from the other. Named after the
+Librarian of Unseen University.
+
+Three sites tracking one reading life drift apart: a book read on one is
+still to-read on another, each picked a different edition, the ratings use
+different scales. ook brings them together into one library -- one row per
+book, one per read -- says where they disagree, and lets you correct what
+they got wrong.
+
+> **Status: in use, and growing.** Import, matching, merging, metadata and
+> covers, sync from Hardcover, the book card, disagreements and corrections,
+> shelves, and the MCP server all work, covered by ~500 tests that never
+> touch the network. Book-specific analyses and recommendations come next.
 
 ## Install
 
-Needs Python 3.11+.
+Needs Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone <this repository>
+git clone https://github.com/naveenpiedy/ook
 cd ook
 uv sync
 ```
 
-That installs an `ook` command inside the project, for `uv run ook ...`.
-To have `ook` and `ook-mcp` in every terminal, install the checkout as a uv
-tool. Editable, so changes to the code apply without reinstalling:
+That gives `uv run ook ...` inside the project. To have `ook` and `ook-mcp` in
+every terminal, install the checkout as a uv tool -- editable, so changes to
+the code apply without reinstalling:
 
 ```bash
 uv tool install --editable . --with "fastmcp>=4.1.2,<5"
@@ -29,6 +38,10 @@ uv tool install --editable . --with "fastmcp>=4.1.2,<5"
 
 Run from anywhere, ook still uses the library in this checkout's `data/`
 folder, and reads this checkout's `.env` unless a nearer one is found.
+
+You also need a free [Hardcover](https://hardcover.app) API token, from your
+Hardcover account's API settings page. Copy `.env.example` to `.env` and put
+it there.
 
 ## Getting started
 
@@ -39,59 +52,24 @@ Export your library from each site you use:
 - **Hardcover**: Settings > Export, in Hardcover's own CSV format (not the
   Goodreads-format one).
 
-Put the files in one folder and import them all at once:
+Put the files in one folder, and run the three stages:
 
 ```console
-$ ook ingest export
+$ ook ingest export     # import every export in the folder
+$ ook resolve           # work out which book each row is
+$ ook enrich            # fetch descriptions, covers, genres, series, credits
 ```
 
-Each file's site is recognised from its columns. Importing a newer export from
-a site replaces what was imported from it before.
-
-Then work out which book each row is. The sites often track different
-editions, so this asks Hardcover, which knows which editions belong
-together. It needs a Hardcover API token, from your Hardcover account's API
-settings page, in a `.env` file (see `.env.example`):
-
-```console
-$ ook resolve
-```
-
-Answers are kept, so running it again asks only about what is new.
-
-Then fetch each book's metadata -- description, cover, genres, moods,
-series, everyone credited -- from Hardcover, with Open Library filling gaps:
-
-```console
-$ ook enrich
-```
-
-Each of these ends by merging the sites into one library: `books` (one row
-per book), `reads` (one per read, re-reads included) and `editions`. Where
-the sites disagree, two settings in `.env` decide: `OOK_RATING_PRIORITY` for
-which site's rating to use, and `OOK_SOURCE_PRIORITY` for which site's
-edition to trust when no two sites agree. After changing either, run
-`ook merge`.
+Each file's site is recognised from its columns, and importing a newer
+export replaces the older one. The sites often track different editions of
+a book, so `resolve` asks Hardcover, which knows which editions belong
+together. Answers are kept: running either again asks only about what is
+new. For a library of a hundred-odd books, all three take about two minutes.
 
 To keep it current, `ook sync` brings in what changed on Hardcover -- new
 books, statuses, ratings, and every read with the edition read, re-reads
-included -- without exporting again. Goodreads and StoryGraph have no API:
-for those, export again and run `ook ingest`.
-
-`ook book <title>` shows everything about one book: your status and rating,
-every read and its edition, what each site says, and how each site's row was
-matched -- the quickest way to see why something merged as it did.
-
-When the sites disagree -- a book read on one and to-read on another, a
-different edition -- `ook disagreements` lists each with what the library
-chose and why, to fix on the sites. Or fix it in ook, where it survives
-re-imports and syncs:
-
-```console
-$ ook correct hogfather --edition hardcover --note "read the paperback"
-$ ook correct "importance of being earnest" --status read
-$ ook corrections
-```
+included -- in a few seconds. Goodreads and StoryGraph have no API: for those,
+export again and run `ook ingest`.
 
 Then ask it things:
 
@@ -100,6 +78,76 @@ $ ook overview
 $ ook book hogfather
 $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 'read' GROUP BY 1 ORDER BY 2 DESC"
 ```
+
+## What it does
+
+| | |
+|---|---|
+| `overview` | What the library holds, and how complete its metadata is |
+| `book <title>` | Everything about one book: status, every read and its edition, each site's view, shelves, your impressions, cover |
+| `disagreements` | Where the sites disagree on status, rating, edition or dates, and what the library chose |
+| `correct`, `corrections` | Fix a status, rating or edition in ook; it survives re-imports and syncs |
+| `describe-schema`, `query`, `ui` | See what is there, and ask it anything in SQL |
+| `ingest`, `resolve`, `enrich`, `sync`, `merge` | The pipeline |
+
+A title is forgiving: case, punctuation, a leading "The" and small
+misspellings do not matter, and a title matching several books lists them
+rather than guessing.
+
+## How the sites are merged
+
+Each book is the work, across editions and sites, matched through
+Hardcover. Where the sites disagree:
+
+- **Status**: the furthest along wins -- but a did-not-finish on StoryGraph
+  or Hardcover beats a Goodreads "read", since Goodreads has no DNF.
+- **Rating**: the first site in `OOK_RATING_PRIORITY` that has one. Every
+  site's rating is kept beside it.
+- **Reads**: reads on different sites finishing within a week of each other
+  are one read (Goodreads' export runs a day early); further apart they are
+  re-reads. A read a site counts but cannot date, like Goodreads' "read
+  twice", is kept with no dates.
+- **Edition read**: one two sites agree on, otherwise the first site in
+  `OOK_SOURCE_PRIORITY` that names one. A book you have not read has no
+  edition -- which one you will read is not decided yet.
+- **Shelves**: Goodreads shelves, StoryGraph tags and Hardcover lists become
+  one list, the same shelf on several sites one shelf. Goodreads' read,
+  to-read and currently-reading shelves are statuses, so they are left out.
+
+What you recorded yourself -- the moods, pace and character questions from
+your StoryGraph reviews -- is kept apart from the community's genres and
+moods, in `my_impressions`.
+
+When a site has it wrong and fixing it there is not worth it, correct it in
+ook:
+
+```console
+$ ook disagreements --kind edition
+$ ook correct hogfather --edition hardcover --note "read the paperback"
+$ ook correct "importance of being earnest" --status read
+$ ook correct hogfather --clear edition
+```
+
+An edition can be an ISBN, a Hardcover edition id, or a site's name for the
+edition that site has.
+
+## The library
+
+| Table | One row per |
+|---|---|
+| `books` | Book: your merged status and rating, each site's status and rating, Hardcover's description, genres, moods, content warnings, series and cover |
+| `reads` | Read, re-reads separate: dates, the edition, which sites recorded it |
+| `editions` | Edition you read or own |
+| `book_contributors` | Person credited on a book, with their role: author, translator, penciller... |
+| `book_series` | Series a book belongs to, with its number |
+| `book_shelves` | Shelf a book is on, and which sites have it there |
+| `my_impressions` | Book you recorded moods, pace or character answers for |
+| `corrections` | Fix you made in ook |
+| `book_identity` | Row from a site, and how it was matched to a book |
+
+Join them on `book_id`. Every table and column describes itself:
+`ook describe-schema` shows the tables, a table's columns, or the values a
+column actually holds.
 
 ## Browsing it
 
@@ -113,30 +161,49 @@ It runs until you stop it with Ctrl+C, and holds the library while it runs.
 ## Using it from an AI assistant
 
 `ook-mcp` serves your library to any [MCP](https://modelcontextprotocol.io/)
-client, so you can ask about your reading in plain language. It offers
-`describe_schema`, `query`, `overview` and `sync`, plus prompts for a year
-in review, what to read next, a taste profile, an author deep dive and
-catching up with Hardcover.
+client, so you can ask about your reading in plain language. It lists
+`describe_schema`, `query`, `overview`, `sync` and `correct`; `book`,
+`disagreements` and `corrections` are found through its tool search. It also
+offers prompts for a year in review, what to read next, a taste profile, an
+author deep dive and catching up with Hardcover.
+
+For Claude Desktop, pack it as an extension and install it from Settings >
+Extensions:
 
 ```bash
-uv sync --extra mcp
-claude mcp add ook -- uv run --directory /path/to/ook --extra mcp ook-mcp
+uv run python scripts/build_mcpb.py     # -> dist/ook-<version>.mcpb
 ```
 
-For Claude Desktop, `uv run python scripts/build_mcpb.py` packs it as an
-extension (`dist/ook-<version>.mcpb`) to install from Settings > Extensions.
 The extension runs from its own folder, so it asks for the path to your
-`data/ook.duckdb`, and for your priority settings if you changed them.
+`data/ook.duckdb`, your Hardcover token, and your priority settings -- keep
+those the same as your `.env`. It holds a copy of the code from when it was
+built: after changing ook, build and install it again.
+
+For Claude Code, with ook installed as a tool:
+
+```bash
+claude mcp add ook -- ook-mcp
+```
 
 Reading tools run on a connection DuckDB keeps read-only, no tool can reach
 your files through the database, and the import and lookup commands are not
 offered at all. Set `OOK_MCP_READ_ONLY=true` for a server that changes nothing.
 
-## Where your data lives
+## Configuration
 
-Run from a checkout, the library is `data/ook.duckdb` inside it, and `data/`
-is gitignored, as are `export/` and every CSV. Set `OOK_DB` to keep it
-elsewhere.
+In `.env`, or the environment:
+
+| Variable | Purpose |
+|---|---|
+| `HARDCOVER_API_TOKEN` | Hardcover API token: for resolve, enrich and sync. |
+| `OOK_RATING_PRIORITY` | Which site's rating to use, e.g. `storygraph,hardcover,goodreads`. |
+| `OOK_SOURCE_PRIORITY` | Which site's edition to trust when no two agree. |
+| `OOK_DB` | Library location. Defaults to `data/ook.duckdb` in the checkout. |
+| `OOK_PLUGIN_PATH` | Extra folders to load plugins from. |
+| `OOK_MCP_READ_ONLY` | `true` for an MCP server with no tool that changes anything. |
+
+After changing a priority, run `ook merge`. Your library, `.env`, `data/`,
+`export/` and every CSV are gitignored.
 
 ## Development
 
@@ -146,12 +213,16 @@ uv run pytest
 ```
 
 Tests never touch the network, and never read a real export: the fixtures are
-made-up files that reproduce each site's quirks.
+made-up files that reproduce each site's quirks, written by
+`tests/make_fixtures.py`.
 
 ## Attribution and affiliation
 
 ook is an independent tool, not affiliated with or endorsed by Goodreads,
-StoryGraph or Hardcover.
+StoryGraph or Hardcover. Book metadata comes from
+[Hardcover](https://hardcover.app) and [Open Library](https://openlibrary.org).
+The name is the Librarian's word; ook is not affiliated with the Discworld
+or its publishers.
 
 ## License
 

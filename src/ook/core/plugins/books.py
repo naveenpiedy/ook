@@ -116,6 +116,11 @@ class BookCard(Result):
     """Every series it belongs to, with its number."""
     contributors: list[str]
     """Everyone credited other than the authors, with their role."""
+    shelves: list[str]
+    """Your shelves, tags and lists, across the sites."""
+    my_impressions: list[str]
+    """What you recorded about it yourself: moods, pace, and StoryGraph's
+    character questions."""
     genres: list[str]
     """Community genres from Hardcover."""
     moods: list[str]
@@ -205,6 +210,10 @@ def book(which: str) -> BookCard:
             for entry in series
         ],
         contributors=[f"{c['name']} ({c['role']})" for c in contributors if c["role"] != "Author"],
+        shelves=[row["shelf"] for row in db.query(
+            "SELECT shelf FROM book_shelves WHERE book_id = ? ORDER BY shelf", [book_id]
+        )],
+        my_impressions=_impressions(book_id),
         genres=list(found["genres"]),
         moods=list(found["moods"]),
         content_warnings=list(found["content_warnings"]),
@@ -367,6 +376,29 @@ def _editions(book_id: int) -> list[EditionEntry]:
         )
         for row in rows
     ]
+
+
+def _impressions(book_id: int) -> list[str]:
+    rows = db.query("SELECT * FROM my_impressions WHERE book_id = ?", [book_id])
+    if not rows:
+        return []
+    mine = rows[0]
+    said = []
+    if mine["moods"]:
+        said.append("moods: " + ", ".join(mine["moods"]))
+    for column, label in (
+        ("pace", "pace"),
+        ("plot_or_character_driven", "plot or character driven"),
+        ("strong_character_development", "strong character development"),
+        ("loveable_characters", "loveable characters"),
+        ("diverse_characters", "diverse characters"),
+        ("flawed_characters", "flawed characters"),
+    ):
+        if mine[column]:
+            said.append(f"{label}: {mine[column]}")
+    if mine["content_warnings"]:
+        said.append("content warnings: " + ", ".join(mine["content_warnings"]))
+    return said
 
 
 def _with_source(value: str | None, source: str | None, usual: str) -> str | None:
