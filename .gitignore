@@ -1,0 +1,25 @@
+# Editors
+.idea/
+.vscode/
+
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Local data & secrets -- never distribute a user's library
+.env
+*.duckdb
+*.duckdb.wal
+data/
+
+# Reading-site exports: Goodreads, StoryGraph, Hardcover
+export/
+exports/
+*.csv
+!tests/fixtures/*.csv
+*.zip
+*.log
+
+dist/

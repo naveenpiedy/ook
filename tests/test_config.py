@@ -1,0 +1,105 @@
+"""Configuration, and reading a local .env.
+
+Parsing is python-dotenv's job; what is tested here is the wiring around it,
+because without that wiring a token in .env looks like it should work and
+silently does nothing -- the accessors read os.environ, and nothing had
+populated it.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from ook import config
+
+
+@pytest.fixture(autouse=True)
+def fresh_env(monkeypatch):
+    """Forget any .env already loaded, and keep tests off the real one."""
+    monkeypatch.setattr(config, "_env_loaded", False)
+    for name in (config.HARDCOVER_TOKEN_ENV, config.DB_PATH_ENV):
+        monkeypatch.delenv(name, raising=False)
+    yield
+    monkeypatch.setattr(config, "_env_loaded", False)
+
+
+# ------------------------------------------------------------------ loading
+
+def test_loads_into_the_environment(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text('HARDCOVER_API_TOKEN="tok"\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert config.hardcover_token() == "tok"
+
+
+def test_the_real_environment_wins(tmp_path, monkeypatch):
+    """An exported variable must not be replaced by a stale file."""
+    env = tmp_path / ".env"
+    env.write_text("HARDCOVER_API_TOKEN=from-file\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HARDCOVER_API_TOKEN", "from-environment")
+
+    assert config.hardcover_token() == "from-environment"
+
+
+def test_override_is_available_when_wanted(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("HARDCOVER_API_TOKEN=from-file\n", encoding="utf-8")
+    monkeypatch.setenv("HARDCOVER_API_TOKEN", "from-environment")
+
+    config.load_env_file(env, override=True)
+    assert config.hardcover_token() == "from-file"
+
+
+def test_found_from_a_subdirectory(tmp_path, monkeypatch):
+    """Running from anywhere inside the project should still find it."""
+    (tmp_path / ".env").write_text("HARDCOVER_API_TOKEN=tok\n", encoding="utf-8")
+    nested = tmp_path / "a" / "b"
+    nested.mkdir(parents=True)
+    monkeypatch.chdir(nested)
+
+    assert config.find_env_file() == tmp_path / ".env"
+    assert config.hardcover_token() == "tok"
+
+
+def test_no_env_file_is_not_an_error(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert config.load_env_file() is False
+    assert config.hardcover_token() is None
+
+
+def test_the_file_is_read_only_once(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("HARDCOVER_API_TOKEN=first\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert config.hardcover_token() == "first"
+    env.write_text("HARDCOVER_API_TOKEN=second\n", encoding="utf-8")
+    assert config.hardcover_token() == "first", "should not re-read on every access"
+
+
+# -------------------------------------------------------------------- paths
+
+def test_database_path_honours_an_override(tmp_path, monkeypatch):
+    monkeypatch.setenv(config.DB_PATH_ENV, str(tmp_path / "custom.duckdb"))
+    assert config.db_path() == tmp_path / "custom.duckdb"
+
+
+def test_database_path_defaults_to_the_checkouts_data_folder(monkeypatch):
+    """Run from a checkout, the library sits beside the code, in data/."""
+    monkeypatch.delenv(config.DB_PATH_ENV, raising=False)
+    checkout = config.checkout_dir()
+    assert checkout is not None and (checkout / "pyproject.toml").is_file()
+    assert config.db_path() == checkout / "data" / "ook.duckdb"
+
+
+def test_database_path_falls_back_to_a_per_user_directory_when_installed(tmp_path, monkeypatch):
+    """An installed package has no checkout, so a per-user directory is used."""
+    monkeypatch.delenv(config.DB_PATH_ENV, raising=False)
+    monkeypatch.setattr(config, "_CHECKOUT", tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "local"))
+    assert config.checkout_dir() is None
+    assert config.db_path().parent.name == config.APP_NAME
+    assert config.db_path().name == "ook.duckdb"
