@@ -15,9 +15,16 @@ dependencies = [
 
 [project.scripts]
 ook = "ook.cli:main"
+ook-mcp = "ook.mcp_server:main"
+
+[project.optional-dependencies]
+mcp = [
+    "fastmcp>=4.1.2,<5",
+]
 
 [dependency-groups]
 dev = [
+    "fastmcp>=4.1.2,<5",
     "pytest>=8.0",
 ]
 

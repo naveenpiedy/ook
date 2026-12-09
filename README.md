@@ -72,6 +72,36 @@ $ ook overview
 $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 'read' GROUP BY 1 ORDER BY 2 DESC"
 ```
 
+## Browsing it
+
+```console
+$ ook ui
+```
+
+opens DuckDB's own web UI on your library: a SQL notebook and table browser.
+It runs until you stop it with Ctrl+C, and holds the library while it runs.
+
+## Using it from an AI assistant
+
+`ook-mcp` serves your library to any [MCP](https://modelcontextprotocol.io/)
+client, so you can ask about your reading in plain language. It offers
+`describe_schema`, `query` and `overview`, plus prompts for a year in review,
+what to read next, a taste profile and an author deep dive.
+
+```bash
+uv sync --extra mcp
+claude mcp add ook -- uv run --directory /path/to/ook --extra mcp ook-mcp
+```
+
+For Claude Desktop, `uv run python scripts/build_mcpb.py` packs it as an
+extension (`dist/ook-<version>.mcpb`) to install from Settings > Extensions.
+The extension runs from its own folder, so it asks for the path to your
+`data/ook.duckdb`, and for your priority settings if you changed them.
+
+Reading tools run on a connection DuckDB keeps read-only, no tool can reach
+your files through the database, and the import and lookup commands are not
+offered at all. Set `OOK_MCP_READ_ONLY=true` for a server that changes nothing.
+
 ## Where your data lives
 
 Run from a checkout, the library is `data/ook.duckdb` inside it, and `data/`

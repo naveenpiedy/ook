@@ -1,0 +1,80 @@
+{
+  "manifest_version": "0.4",
+  "name": "ook",
+  "display_name": "ook",
+  "version": "0.1.0",
+  "description": "Query and explore your reading from Goodreads, StoryGraph and Hardcover.",
+  "long_description": "Serves the reading library you built with the `ook` CLI to Claude: SQL over your books, reads, ratings and editions, merged across Goodreads, StoryGraph and Hardcover, with Hardcover's metadata for every book. Build the library first with `ook ingest`, `ook resolve` and `ook enrich`; the extension only serves it.",
+  "author": {
+    "name": "Naveen Piedy",
+    "url": "https://github.com/naveenpiedy"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/naveenpiedy/ook"
+  },
+  "homepage": "https://github.com/naveenpiedy/ook",
+  "license": "MIT",
+  "keywords": ["books", "reading", "goodreads", "storygraph", "hardcover", "duckdb"],
+  "server": {
+    "type": "uv",
+    "entry_point": "src/ook/mcp_server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "--frozen", "--no-dev", "--extra", "mcp", "ook-mcp"],
+      "env": {
+        "OOK_DB": "${user_config.database}",
+        "HARDCOVER_API_TOKEN": "${user_config.hardcover_api_token}",
+        "OOK_SOURCE_PRIORITY": "${user_config.source_priority}",
+        "OOK_RATING_PRIORITY": "${user_config.rating_priority}",
+        "OOK_MCP_READ_ONLY": "${user_config.read_only}"
+      }
+    }
+  },
+  "user_config": {
+    "database": {
+      "type": "string",
+      "title": "Library file",
+      "description": "Path to your ook.duckdb: the data folder of your ook checkout, e.g. C:\\path\\to\\ook\\data\\ook.duckdb. The extension runs from its own folder, so it cannot find the library on its own.",
+      "required": true,
+      "default": ""
+    },
+    "hardcover_api_token": {
+      "type": "string",
+      "title": "Hardcover API token",
+      "description": "Only needed for sync. From your Hardcover account's API settings page.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    },
+    "source_priority": {
+      "type": "string",
+      "title": "Edition priority",
+      "description": "Same as OOK_SOURCE_PRIORITY in your .env: which site's edition to trust when the sites disagree, e.g. goodreads,storygraph,hardcover. Leave empty for the default. Keep it the same as your .env, or a sync from here merges differently.",
+      "required": false,
+      "default": ""
+    },
+    "rating_priority": {
+      "type": "string",
+      "title": "Rating priority",
+      "description": "Same as OOK_RATING_PRIORITY in your .env: which site's rating to use, e.g. storygraph,hardcover,goodreads. Leave empty for the default.",
+      "required": false,
+      "default": ""
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read-only",
+      "description": "Offer no tool that changes anything, such as sync.",
+      "required": false,
+      "default": false
+    }
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  }
+}

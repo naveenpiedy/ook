@@ -486,7 +486,7 @@ def test_the_console_script_matches_the_app_name():
     pyproject = _Path(__file__).resolve().parent.parent / "pyproject.toml"
     scripts = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["scripts"]
 
-    assert scripts == {"ook": "ook.cli:main"}
+    assert scripts == {"ook": "ook.cli:main", "ook-mcp": "ook.mcp_server:main"}
 
 
 def test_error_messages_suggest_the_right_command(tmp_path):

@@ -14,6 +14,7 @@ uv sync                          # includes dev deps (pytest)
 uv run pytest                    # ~270 tests, ~15s, no network
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
+uv run ook-mcp                   # MCP server over stdio
 ```
 
 The real library is `data/ook.duckdb` in this checkout (gitignored); real
@@ -27,6 +28,9 @@ real library without asking.
 | `src/ook/core/registry.py` | `@plugin` decorator, validation, discovery |
 | `src/ook/core/plugins/` | Built-in features, one decorated function each |
 | `src/ook/cli.py` | Typer app generated from the registry |
+| `src/ook/mcp_server.py` | FastMCP server generated from the registry (`ook-mcp`) |
+| `src/ook/prompts.py` | MCP prompts: text templates, pinned by `test_mcp_server.py::OFFERED_PROMPTS` |
+| `manifest.json`, `scripts/build_mcpb.py` | Claude Desktop extension; keep the manifest's version equal to pyproject's |
 | `src/ook/core/db.py` | Connections, sessions, schema bootstrap |
 | `src/ook/core/schema.sql` | Every table, view and column description |
 | `src/ook/core/ingest.py` | Recognising and parsing each site's export into staging |
@@ -162,4 +166,12 @@ Work goes step by step: plan agreed first, pause after each step.
 4. Merged into step 3.
 5. **Sync** through the Hardcover API (re-reads need it; the export holds one
    read per book).
-6. Plugins ported from Project Summer, then book-only ones; MCP server.
+6. **Done (2026-12-09): MCP server** (`ook-mcp`), prompts and the `.mcpb`
+   packaging, copied from Project Summer. Offers only describe_schema,
+   overview and query so far; the pipeline (ingest, resolve, enrich, merge)
+   is deliberately not offered. The extension cannot see `.env`, so the
+   manifest passes the library path (required), the token and both
+   priorities.
+7. Plugins: not ported by default. Brainstorm what is useful for books
+   first; Naveen does not want Summer's set copied for its own sake.
+8. A recommendation engine, after that.

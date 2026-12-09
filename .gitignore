@@ -23,3 +23,6 @@ exports/
 *.log
 
 dist/
+
+# Built Claude Desktop extensions
+*.mcpb
