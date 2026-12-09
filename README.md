@@ -17,8 +17,9 @@ they got wrong.
 
 > **Status: in use, and growing.** Import, matching, merging, metadata and
 > covers, sync from Hardcover, the book card, disagreements and corrections,
-> shelves, and the MCP server all work, covered by ~500 tests that never
-> touch the network. Book-specific analyses and recommendations come next.
+> shelves, the to-read export and the MCP server all work, covered by ~500
+> tests that never touch the network. Book-specific analyses and
+> recommendations come next.
 
 ## Install
 
@@ -89,6 +90,7 @@ $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 
 | `book <title>` | Everything about one book: status, every read and its edition, each site's view, shelves, your impressions, cover |
 | `disagreements` | Where the sites disagree on status, rating, edition or dates, and what the library chose |
 | `correct`, `corrections` | Fix a status, rating or edition in ook; it survives re-imports and syncs |
+| `to-read-export` | Files each site can import, so all three to-read lists match the library's |
 | `describe-schema`, `query`, `ui` | See what is there, and ask it anything in SQL |
 | `ingest`, `resolve`, `enrich`, `sync`, `merge` | The pipeline |
 
@@ -133,6 +135,25 @@ $ ook correct hogfather --clear edition
 An edition can be an ISBN, a Hardcover edition id, or a site's name for the
 edition that site has.
 
+## Bringing the to-read lists into line
+
+`ook to-read-export` writes `goodreads.csv`, `storygraph.csv` and
+`hardcover.csv` to `to-read/` in the output folder (or `--folder`). They are
+in Goodreads' export format, which all three sites import: Goodreads under
+My Books > Import and export, StoryGraph under Manage Account > Goodreads
+Import, and Hardcover through its import, choosing Goodreads.
+
+The list is the library's, after the merge and your corrections, not every
+site's added together: a book you read on one site is not put back on
+another's to-read list. Each file holds only the books that site does not
+have at all, since importing a book a site already has can add it twice.
+It lists the books with no ISBN, worth checking after the import, and any
+to-read book a site has under another status, to change there by hand. A
+book with neither an author nor an ISBN -- usually a duplicate record -- is
+left out and listed, since no site could match it. A
+site whose export was never imported gets no file. Export and import again
+afterwards, and a second run should find nothing left to add.
+
 ## The library
 
 | Table | One row per |
@@ -164,7 +185,8 @@ It runs until you stop it with Ctrl+C, and holds the library while it runs.
 
 `ook-mcp` serves your library to any [MCP](https://modelcontextprotocol.io/)
 client, so you can ask about your reading in plain language. It lists
-`describe_schema`, `query`, `overview`, `sync` and `correct`; `book`,
+`describe_schema`, `query`, `overview`, `sync`, `correct` and
+`to_read_export`; `book`,
 `disagreements` and `corrections` are found through its tool search. It also
 offers prompts for a year in review, what to read next, a taste profile, an
 author deep dive and catching up with Hardcover.

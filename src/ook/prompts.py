@@ -112,7 +112,9 @@ def catch_up() -> str:
         "along -- a series I am partway through, an author I keep coming back "
         "to, a book that sat on my to-read list a long time.\n\n"
         "If sync found nothing new, say so plainly and tell me what I last "
-        "finished instead. " + _HOUSE_STYLE
+        "finished instead. If my to-read lists have drifted apart between "
+        "the sites, offer to run to_read_export, which writes files each "
+        "site can import. " + _HOUSE_STYLE
     )
 
 

@@ -137,11 +137,17 @@ def with_extras():
 # ------------------------------------------------------------ what is offered
 
 #: Every built-in plugin a client can call.
-EXPOSED = ["book", "correct", "corrections", "describe_schema", "disagreements", "overview", "query", "sync"]
+EXPOSED = [
+    "book", "correct", "corrections", "describe_schema", "disagreements", "overview", "query", "sync",
+    "to_read_export",
+]
 
 #: What the tool list shows: the core read tools, every write tool, and the
 #: pair that finds and runs the rest.
-LISTED = ["correct", "describe_schema", "overview", "query", "sync", "search_tools", "call_tool"]
+LISTED = [
+    "correct", "describe_schema", "overview", "query", "sync", "to_read_export",
+    "search_tools", "call_tool",
+]
 
 
 def test_the_listing_holds_the_core_and_write_tools_and_search(library, output_dir):
@@ -349,6 +355,21 @@ def test_an_absolute_path_is_refused(library, output_dir, tmp_path):
     assert result.is_error
     assert "absolute" in _text(result)
     assert not target.exists()
+
+
+def test_the_to_read_export_writes_inside_the_output_folder(library, output_dir):
+    result = run(_call(serve(library, output_dir), "to_read_export", {"folder": "lists"}))
+    assert not result.is_error, _text(result)
+    assert {p.name for p in (output_dir / "lists").iterdir()} == {
+        "goodreads.csv", "storygraph.csv", "hardcover.csv",
+    }
+
+
+def test_the_to_read_export_cannot_climb_out(library, output_dir):
+    result = run(_call(serve(library, output_dir), "to_read_export", {"folder": "../escape"}))
+    assert result.is_error
+    assert "outside the output folder" in _text(result)
+    assert not (output_dir.parent / "escape").exists()
 
 
 def test_confine_path_resolves_links_before_judging(tmp_path):
