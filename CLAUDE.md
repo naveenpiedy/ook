@@ -12,13 +12,16 @@ machine-specific in the repo.
 
 ```bash
 uv sync                          # includes dev deps (pytest)
-uv run pytest                    # ~680 tests, ~120s, no network
+uv run pytest                    # ~690 tests, ~120s, no network
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
 uv run ook resolve               # place rows on Hardcover books (network)
 uv run ook enrich                # metadata and covers (network)
 uv run ook sync                  # refresh from Hardcover's API (network)
 uv run ook merge                 # rebuild the library tables, no network
+uv run ook stats / series / pick / taste    # look at it
+uv run ook year-in-review --year 2026       # HTML page under data/output/
+uv run ook to-read-export        # a Goodreads-format CSV per site
 uv run ook-mcp                   # MCP server over stdio
 ```
 
@@ -220,8 +223,8 @@ only with Naveen.
 | `year-in-review` | One HTML page for a year: numbers, months, covers, highlights, ratings, authors, tags, series |
 
 Over MCP: `describe_schema`, `overview`, `query`, `sync`, `correct`,
-`to_read_export` and `year_in_review` are listed; `book`, `stats`, `series`, `pick`, `taste`,
-`disagreements` and `corrections` are found by search.
+`to_read_export` and `year_in_review` are listed; `book`, `stats`, `series`,
+`pick`, `taste`, `disagreements` and `corrections` are found by search.
 Prompts: year_in_review, what_should_i_read_next, taste_profile,
 author_deep_dive, catch_up. The README is the front page: banner, install,
 getting started, what it does, merge rules, configuration, and links to
@@ -229,15 +232,17 @@ getting started, what it does, merge rules, configuration, and links to
 hold the detail.
 
 **The real library**: 118 books (57 read, 59 to-read, 1 reading, 1 dnf), 62
-reads, 58 editions, 14 shelves, impressions for 13 books, 1 correction
+reads, 57 editions, 14 shelves, 43 series fetched (11 in progress), impressions for 13 books, 1 correction
 (Hogfather's read edition: the 1996 Harper mass-market paperback; all three
 sites wrongly say Kindle). 7 books lack a cover and 14 a description: Batman
 single issues, the unannounced Percy Jackson #8, an authorless Norse
 Mythology duplicate in the Hardcover library, a Subtle Art gift-edition
-record.
+record. In `data/output/`: `year-in-review-2026.html` (14 books, written after
+the Art of Batting fix) and `to-read/`, the to-read export's three files,
+not yet imported on the sites (import Hardcover's first and check it).
 
 **Known data issues, Naveen's to fix on the sites if he wants**:
-`disagreements` finds 16 status differences (15 books Hardcover still has as
+`disagreements` finds 15 status differences (books Hardcover still has as
 to-read: 11 Batman issues, three Christies, Men at Arms) and 17 edition
 differences. The Art of Batting was split in two: Goodreads has it twice,
 and its read row's ISBN (9781399416542) is on Hardcover book 2257513, a

@@ -18,7 +18,7 @@ they got wrong.
 > **Status: in use.** Import, matching, merging, metadata and covers, sync
 > from Hardcover, the book card, disagreements and corrections, statistics,
 > series, picks, taste, a year-in-review page, the to-read export and the MCP
-> server all work, covered by ~680 tests that never touch the network.
+> server all work, covered by ~690 tests that never touch the network.
 
 ## Install
 
@@ -195,7 +195,9 @@ uv run pytest
 
 Tests never touch the network, and never read a real export: the fixtures are
 made-up files that reproduce each site's quirks, written by
-`tests/make_fixtures.py`.
+`tests/make_fixtures.py`. The docs are tested too: every query in
+[the cookbook](docs/cookbook.md) is run, and each page must name every
+command, tool, prompt and table it covers.
 
 ## Attribution and affiliation
 
