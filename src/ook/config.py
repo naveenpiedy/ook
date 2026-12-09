@@ -54,13 +54,24 @@ _env_loaded = False
 
 
 def find_env_file() -> Path | None:
-    """Locate the nearest `.env`, searching upwards from the current directory.
+    """Locate the `.env` to read.
+
+    The nearest one searching upwards from the current directory, so a
+    project's own settings win wherever ook is run from inside it. Failing
+    that, the one in the checkout ook runs from: installed as a tool and
+    run from anywhere else, ook still finds its token and priorities rather
+    than quietly merging with the defaults.
 
     `usecwd=True` matters: without it the search starts from this module's
     own directory, which for an installed package is inside site-packages.
     """
     found = find_dotenv(ENV_FILE, usecwd=True)
-    return Path(found) if found else None
+    if found:
+        return Path(found)
+    checkout = checkout_dir()
+    if checkout is not None and (checkout / ENV_FILE).is_file():
+        return checkout / ENV_FILE
+    return None
 
 
 def load_env_file(path: Path | None = None, override: bool = False) -> bool:

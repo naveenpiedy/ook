@@ -19,8 +19,16 @@ cd ook
 uv sync
 ```
 
-That installs an `ook` command. Without [uv](https://docs.astral.sh/uv/),
-`pip install -e .` does the same.
+That installs an `ook` command inside the project, for `uv run ook ...`.
+To have `ook` and `ook-mcp` in every terminal, install the checkout as a uv
+tool. Editable, so changes to the code apply without reinstalling:
+
+```bash
+uv tool install --editable . --with "fastmcp>=4.1.2,<5"
+```
+
+Run from anywhere, ook still uses the library in this checkout's `data/`
+folder, and reads this checkout's `.env` unless a nearer one is found.
 
 ## Getting started
 

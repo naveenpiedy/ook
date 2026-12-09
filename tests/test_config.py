@@ -65,6 +65,7 @@ def test_found_from_a_subdirectory(tmp_path, monkeypatch):
 
 def test_no_env_file_is_not_an_error(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(config, "_CHECKOUT", tmp_path)  # and no checkout .env either
     assert config.load_env_file() is False
     assert config.hardcover_token() is None
 
@@ -139,3 +140,33 @@ def test_a_repeated_site_is_refused(monkeypatch):
     monkeypatch.setenv(config.RATING_PRIORITY_ENV, "hardcover,hardcover")
     with pytest.raises(config.ConfigError, match="more than once"):
         config.rating_priority()
+
+
+def test_run_from_elsewhere_the_checkouts_env_is_used(tmp_path, monkeypatch):
+    """Installed as a tool and run from the home folder, ook must still find
+    its token and priorities, not merge quietly with the defaults."""
+    checkout = tmp_path / "ook"
+    checkout.mkdir()
+    (checkout / "pyproject.toml").write_text("[project]\nname = 'ook'\n", encoding="utf-8")
+    (checkout / ".env").write_text("OOK_SOURCE_PRIORITY=goodreads\n", encoding="utf-8")
+    elsewhere = tmp_path / "home"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr(config, "_CHECKOUT", checkout)
+
+    assert config.find_env_file() == checkout / ".env"
+    assert config.source_priority()[0] == "goodreads"
+
+
+def test_a_nearer_env_wins_over_the_checkouts(tmp_path, monkeypatch):
+    checkout = tmp_path / "ook"
+    checkout.mkdir()
+    (checkout / "pyproject.toml").write_text("[project]\nname = 'ook'\n", encoding="utf-8")
+    (checkout / ".env").write_text("OOK_SOURCE_PRIORITY=goodreads\n", encoding="utf-8")
+    project = tmp_path / "elsewhere"
+    project.mkdir()
+    (project / ".env").write_text("OOK_SOURCE_PRIORITY=hardcover\n", encoding="utf-8")
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(config, "_CHECKOUT", checkout)
+
+    assert config.find_env_file() == project / ".env"
