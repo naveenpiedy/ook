@@ -12,7 +12,7 @@ machine-specific in the repo.
 
 ```bash
 uv sync                          # includes dev deps (pytest)
-uv run pytest                    # ~650 tests, ~115s, no network
+uv run pytest                    # ~680 tests, ~120s, no network
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
 uv run ook resolve               # place rows on Hardcover books (network)
@@ -55,6 +55,8 @@ real library without asking.
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
 | `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`; a test checks they match |
+| `docs/*.md` | CLI guide, MCP guide, cookbook, data model, troubleshooting; `test_docs.py` checks each names what it covers |
+| `docs/cookbook.md` | Query recipes; `test_cookbook.py` runs every one on the fixture library |
 | `docs/images/banner.html` | The README banner: Naveen's illustration (`banner-art.jpg`, made with MiniMax H3) with the title and query card laid over it; how to redraw is in the file |
 
 ## Rules the code depends on
@@ -221,10 +223,12 @@ Over MCP: `describe_schema`, `overview`, `query`, `sync`, `correct`,
 `to_read_export` and `year_in_review` are listed; `book`, `stats`, `series`, `pick`, `taste`,
 `disagreements` and `corrections` are found by search.
 Prompts: year_in_review, what_should_i_read_next, taste_profile,
-author_deep_dive, catch_up. The README has the banner, install, getting
-started, merge rules, tables and configuration.
+author_deep_dive, catch_up. The README is the front page: banner, install,
+getting started, what it does, merge rules, configuration, and links to
+`docs/` (using-the-cli, mcp, cookbook, data-model, troubleshooting), which
+hold the detail.
 
-**The real library**: 119 books (58 read, 59 to-read, 1 reading, 1 dnf), 63
+**The real library**: 118 books (57 read, 59 to-read, 1 reading, 1 dnf), 62
 reads, 58 editions, 14 shelves, impressions for 13 books, 1 correction
 (Hogfather's read edition: the 1996 Harper mass-market paperback; all three
 sites wrongly say Kindle). 7 books lack a cover and 14 a description: Batman
@@ -235,19 +239,23 @@ record.
 **Known data issues, Naveen's to fix on the sites if he wants**:
 `disagreements` finds 16 status differences (15 books Hardcover still has as
 to-read: 11 Batman issues, three Christies, Men at Arms) and 17 edition
-differences. The Art of Batting is split across two Hardcover records (the
-Goodreads title adds a long award subtitle). Goodreads has 20 to-read books
+differences. The Art of Batting was split in two: Goodreads has it twice,
+and its read row's ISBN (9781399416542) is on Hardcover book 2257513, a
+0-reader duplicate, while every other row is on 2354581. Fixed in the local
+Goodreads export on 2026-12-09, at Naveen's request: the read row now
+carries ISBN 9781399416566 and the to-read duplicate is gone (originals of
+the export and the library in `data/backups/2026-12-09-art-of-batting/`).
+Goodreads itself is unchanged, so a fresh Goodreads export brings the split
+back until the same change is made there. ook has no `--same-as`
+correction, by Naveen's choice. Goodreads has 20 to-read books
 the other sites lack.
 
 ## Next steps
 
-In this order unless Naveen says otherwise (he set it on 2026-12-09: taste,
-year in review, docs; the recommendation engine waits). Each is planned and
+Everything Naveen set out on 2026-12-09 is built. Each step is planned and
 agreed with him before building, and paused after.
 
-1. **Docs**: a query cookbook whose SQL runs as tests (as Summer's does), a
-   CLI guide, an MCP guide and a data-model page.
-2. **Recommendation engine** (waiting). Open decision for Naveen: rank only the
+1. **Recommendation engine** (waiting, by Naveen's choice). Open decision for Naveen: rank only the
    to-read list, or also discover books not in the library. Sketch: a small,
    explainable model learned from ~58 rated books (feature averages with
    shrinkage) scores candidates; candidates for discovery come from series
@@ -255,9 +263,17 @@ agreed with him before building, and paused after.
    Open Library subjects, cached; a "not interested" table keeps rejected
    suggestions away; check it by hiding the last 10 rated books.
 
+Possible later: `writing-a-plugin.md` (as Summer has) if someone besides
+Naveen writes ook plugins; `correct` setting a read's format (29 of 61 reads
+have none, which thins stats' formats before 2026); read status in the
+to-read export.
+
 Small things to keep in mind: new read tools want a line in the MCP prompts
 that should use them; the MCP prompts mention tables by name, so renaming a
-table means updating `prompts.py`.
+table means updating `prompts.py`. A new command must appear as `ook
+<command>` in `docs/using-the-cli.md`, a new MCP tool or prompt by name in
+`docs/mcp.md`, and a new table in `docs/data-model.md`: `test_docs.py`
+fails otherwise. A renamed column breaks the cookbook's tests, on purpose.
 
 ## History
 
@@ -306,7 +322,12 @@ prompt writes the prose), numbers from core/stats.py so it agrees with
 stats. Writing it found a series bug, fixed: Hardcover files duplicates at
 wrong positions, and their links claimed a library book at several; each
 book now sits at one position (its own record's, then the record itself,
-then a duplicate's link). Poirot went from 10 of 45 to 7, Discworld 22 to 20. The
+then a duplicate's link). Poirot went from 10 of 45 to 7, Discworld 22 to 20.
+Then the docs, as agreed: five pages under `docs/` modelled on Summer's
+(no plugin guide yet), the README slimmed to a front page linking to them,
+a cookbook of 24 recipes run as tests on the merged fixture library, and
+tests that each page names every command, tool, prompt and table, and that
+links between pages resolve. The
 series fields come from introspecting Hardcover's API: its docs site
 refuses automated fetches.
 Hardcover's API: `me`, `user_books` with `user_book_reads`, `lists`,

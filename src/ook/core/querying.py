@@ -198,7 +198,7 @@ def _truncation_note(
             f"Only the first {shown} rows are shown: the rest would pass the "
             f"{MAX_RESULT_CHARS:,}-character limit on a result. Select only "
             f"the columns you need rather than *, leave out long text such as "
-            f"overview and review, or aggregate to get the answer directly."
+            f"description and review, or aggregate to get the answer directly."
         )
     if truncated:
         return (
