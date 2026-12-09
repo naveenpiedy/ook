@@ -98,6 +98,19 @@ Specific to ook:
 - **DuckDB 2.0**: lambdas use `lambda x: ...`, not `x -> ...`; `PRAGMA` is no
   longer parsed as a SELECT, so `query` refuses it.
 
+## Repository
+
+Private on GitHub at naveenpiedy/ook (set up 2026-12-09); only Naveen has
+access. CI (`.github/workflows/tests.yml`) runs the tests on Ubuntu for
+Python 3.11-3.14 and on Windows for 3.14, on every push to `main` and every
+pull request. A ruleset, "Protect main", blocks force-pushes and deleting
+`main`; ordinary pushes go straight in. Dependabot raises security alerts
+and fixes, and weekly update pull requests for uv packages and Actions
+(`.github/dependabot.yml`). Actions may only use GitHub-owned and verified
+actions plus `astral-sh/setup-uv`: a workflow needing another action needs
+it allowed in the repository's Actions settings first. The default workflow
+token is read-only.
+
 ## Style
 
 As Project Summer: docstrings and comments explain *why*, in full sentences,
