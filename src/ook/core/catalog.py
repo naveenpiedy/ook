@@ -5,10 +5,10 @@ up front would spend thousands of tokens on columns it never touches:
 
 1. **Which tables exist** and what each is for -- enough to pick one.
 2. **One table's columns**, with types and what they mean.
-3. **What one column actually holds.** Types say `tags` is a list of text;
-   only the data says the tag is "murder-mysteries", not "Mystery". A filter
+3. **What one column actually holds.** Types say `genres` is a list of
+   text; only the data says the genre is "Humour", not "Humor". A filter
    written from a guess returns no rows and no error, which reads as "you
-   have read no mysteries". So this level shows the most common values, or
+   have read nothing funny". So this level shows the most common values, or
    searches for a specific one.
 
 Descriptions come from `COMMENT ON` statements in schema.sql, read back from
@@ -29,18 +29,30 @@ from ook.core.results import Result
 
 #: The tables worth querying, in the order worth reading about them.
 PUBLIC_RELATIONS = (
-    "staged_books",
-    "staging_goodreads",
-    "staging_storygraph",
-    "staging_hardcover",
+    "books",
+    "reads",
+    "editions",
+    "book_contributors",
+    "book_series",
+    "book_identity",
 )
 
-#: Pipeline machinery. Queryable, but a wrong place to look for answers.
-#: The staging tables are public for now, because they are all there is; once
-#: merged tables exist they move here.
+#: Pipeline machinery. Queryable, but a wrong place to look for answers: the
+#: staging tables hold each site's export as it came, before merging, and
+#: the caches hold raw lookups.
 INTERNAL_RELATIONS = frozenset(
     {
+        "staged_books",
+        "staging_goodreads",
+        "staging_storygraph",
+        "staging_hardcover",
         "imports",
+        "isbn_lookups",
+        "title_lookups",
+        "hardcover_library_matches",
+        "hardcover_books",
+        "hardcover_editions",
+        "metadata_fallbacks",
         "sync_state",
     }
 )
@@ -185,8 +197,10 @@ def describe(
             column=None,
             next_step=(
                 "Call describe_schema with table=<name> to see a table's columns. "
-                "staged_books puts all three sites side by side; the staging_* "
-                "tables hold everything each site exported."
+                "books (one row per book, with your status, rating and metadata) "
+                "and reads (one row per read, re-reads included) answer most "
+                "questions; editions, book_contributors and book_series hold the "
+                "rest. Add include_internal=true to see each site's raw export."
             ),
         )
 

@@ -28,6 +28,21 @@ EXPORTS = (GOODREADS, STORYGRAPH, HARDCOVER)
 
 
 @pytest.fixture(autouse=True)
+def no_real_env(monkeypatch):
+    """Keep the developer's own .env out of every test.
+
+    Settings such as OOK_RATING_PRIORITY change what the merge produces, so
+    a test must see the defaults unless it sets one itself.
+    """
+    from ook import config
+
+    monkeypatch.setattr(config, "_env_loaded", True)
+    for name in (config.SOURCE_PRIORITY_ENV, config.RATING_PRIORITY_ENV,
+                 config.HARDCOVER_TOKEN_ENV, config.DB_PATH_ENV):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def restore_registry():
     """Put the plugin registry back as each test found it.
 

@@ -33,7 +33,7 @@ import json
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
@@ -175,27 +175,11 @@ def _store(source: Source, table: str, file_name: str, digest: str, rows: list[R
         "SELECT file_sha256 FROM imports WHERE source = ?", [source]
     ).fetchone()
     replaced = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-    columns = _columns(conn, table)
 
     conn.execute("BEGIN TRANSACTION")
     try:
         conn.execute(f"DELETE FROM {table}")
-        if rows:
-            names = ", ".join(columns)
-            # json_transform needs its structure as a constant, so it is
-            # written into the statement; it comes from the catalog, never
-            # from the file, so nothing in an export can reach the SQL.
-            structure = json.dumps([_structure(conn, table, columns)]).replace("'", "''")
-            # One JSON document rather than executemany: DuckDB converts and
-            # inserts it in one pass instead of a statement per row.
-            conn.execute(
-                f"""
-                INSERT INTO {table} ({names})
-                SELECT {", ".join(f"r.{name}" for name in columns)}
-                FROM (SELECT unnest(json_transform(?, '{structure}')) AS r)
-                """,
-                [json.dumps([{name: row.get(name) for name in columns} for row in rows], default=_json_value)],
-            )
+        db.insert_rows(table, rows)
         conn.execute(
             """
             INSERT INTO imports (source, file_name, file_sha256, rows, imported_at)
@@ -223,63 +207,6 @@ def _store(source: Source, table: str, file_name: str, digest: str, rows: list[R
         replaced_rows=replaced,
         same_file_as_before=previous is not None and previous[0] == digest,
     )
-
-
-def _columns(conn: duckdb.DuckDBPyConnection, table: str) -> list[str]:
-    return [
-        row[0]
-        for row in conn.execute(
-            """
-            SELECT column_name FROM duckdb_columns()
-            WHERE database_name = current_database() AND schema_name = 'main'
-              AND table_name = ?
-            ORDER BY column_index
-            """,
-            [table],
-        ).fetchall()
-    ]
-
-
-def _structure(conn: duckdb.DuckDBPyConnection, table: str, columns: list[str]) -> dict[str, Any]:
-    """The json_transform structure matching a table's column types.
-
-    Read from the table itself, so the schema stays the only place a column's
-    type is written down.
-    """
-    types = dict(
-        conn.execute(
-            """
-            SELECT column_name, data_type FROM duckdb_columns()
-            WHERE database_name = current_database() AND schema_name = 'main'
-              AND table_name = ?
-            """,
-            [table],
-        ).fetchall()
-    )
-    return {name: _type_structure(types[name]) for name in columns}
-
-
-_STRUCT = re.compile(r"^STRUCT\((?P<fields>.*)\)$")
-
-
-def _type_structure(data_type: str) -> Any:
-    """Translate a DuckDB type name into json_transform's structure notation."""
-    if data_type.endswith("[]"):
-        return [_type_structure(data_type[:-2])]
-    match = _STRUCT.match(data_type)
-    if match:
-        fields = {}
-        for field in match["fields"].split(", "):
-            name, _, field_type = field.partition(" ")
-            fields[name.strip('"')] = _type_structure(field_type)
-        return fields
-    return data_type
-
-
-def _json_value(value: Any) -> str:
-    if isinstance(value, (date, datetime)):
-        return value.isoformat()
-    raise TypeError(f"Cannot store {type(value).__name__} in a staging table.")
 
 
 # ------------------------------------------------------------------ values

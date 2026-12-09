@@ -13,6 +13,8 @@ from pathlib import Path
 
 from dotenv import find_dotenv, load_dotenv
 
+from ook.core.errors import OokError
+
 APP_NAME = "ook"
 
 #: Environment variable that overrides the database location.
@@ -24,6 +26,19 @@ HARDCOVER_TOKEN_ENV = "HARDCOVER_API_TOKEN"
 #: Environment variable that, when set to a true value, stops the MCP server
 #: offering any tool that writes -- whatever each plugin declares.
 MCP_READ_ONLY_ENV = "OOK_MCP_READ_ONLY"
+
+#: The sites, in the order used when nothing says otherwise.
+SITES: tuple[str, ...] = ("storygraph", "hardcover", "goodreads")
+
+#: Which site to believe about a read's edition when the sites disagree and
+#: no two of them agree. Comma-separated, most trusted first.
+SOURCE_PRIORITY_ENV = "OOK_SOURCE_PRIORITY"
+
+#: Which site's rating to use, most trusted first. A site with no rating
+#: for a book is skipped. Separate from the source priority because the
+#: site you rate on most carefully need not be the one whose editions are
+#: most accurate.
+RATING_PRIORITY_ENV = "OOK_RATING_PRIORITY"
 
 
 #: Local settings file. `python-dotenv` finds it by walking up from the
@@ -107,6 +122,44 @@ def hardcover_token() -> str | None:
     """Return the Hardcover API token, or ``None`` if it is not configured."""
     _ensure_env_loaded()
     return os.environ.get(HARDCOVER_TOKEN_ENV) or None
+
+
+class ConfigError(OokError):
+    """A setting holds a value that cannot be used."""
+
+
+def source_priority() -> tuple[str, ...]:
+    """Sites in the order to trust them about a read's edition."""
+    return _priority(SOURCE_PRIORITY_ENV)
+
+
+def rating_priority() -> tuple[str, ...]:
+    """Sites in the order to take your rating from."""
+    return _priority(RATING_PRIORITY_ENV)
+
+
+def _priority(name: str) -> tuple[str, ...]:
+    """Read a site order from the environment.
+
+    Sites left out go after the ones named, in the default order, so
+    ``storygraph`` alone means StoryGraph first and the rest as usual.
+
+    Raises:
+        ConfigError: If a name is not one of the three sites, or repeats.
+    """
+    _ensure_env_loaded()
+    raw = os.environ.get(name, "")
+    named = [part.strip().lower() for part in raw.split(",") if part.strip()]
+    unknown = [site for site in named if site not in SITES]
+    if unknown:
+        raise ConfigError(
+            f"{name} names {', '.join(repr(site) for site in unknown)}, which "
+            f"{'is not a site' if len(unknown) == 1 else 'are not sites'} ook "
+            f"knows. Use some of: {', '.join(SITES)}, separated by commas."
+        )
+    if len(set(named)) != len(named):
+        raise ConfigError(f"{name} names a site more than once: {raw!r}.")
+    return tuple(named) + tuple(site for site in SITES if site not in named)
 
 
 def output_dir() -> Path:

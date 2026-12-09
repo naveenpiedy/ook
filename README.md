@@ -4,9 +4,10 @@ Query, analyse and explore your reading from Goodreads, StoryGraph and
 Hardcover -- from a CLI now, and from an LLM agent over MCP later. Named after
 the Librarian of Unseen University.
 
-> **Status: step 1 of the build.** Importing exports from all three sites
-> works. Merging them into one library, looking books up on Hardcover and
-> Open Library, syncing, and the analyses come next.
+> **Status: step 3 of the build.** Importing all three sites, working out
+> which book each row is, merging them into one library of books, reads and
+> editions, and fetching metadata and covers all work. Syncing and the
+> analyses come next.
 
 ## Install
 
@@ -39,11 +40,36 @@ $ ook ingest export
 Each file's site is recognised from its columns. Importing a newer export from
 a site replaces what was imported from it before.
 
-Then look at what landed, and ask it things:
+Then work out which book each row is. The sites often track different
+editions, so this asks Hardcover, which knows which editions belong
+together. It needs a Hardcover API token, from your Hardcover account's API
+settings page, in a `.env` file (see `.env.example`):
+
+```console
+$ ook resolve
+```
+
+Answers are kept, so running it again asks only about what is new.
+
+Then fetch each book's metadata -- description, cover, genres, moods,
+series, everyone credited -- from Hardcover, with Open Library filling gaps:
+
+```console
+$ ook enrich
+```
+
+Each of these ends by merging the sites into one library: `books` (one row
+per book), `reads` (one per read, re-reads included) and `editions`. Where
+the sites disagree, two settings in `.env` decide: `OOK_RATING_PRIORITY` for
+which site's rating to use, and `OOK_SOURCE_PRIORITY` for which site's
+edition to trust when no two sites agree. After changing either, run
+`ook merge`.
+
+Then ask it things:
 
 ```console
 $ ook overview
-$ ook query "SELECT source, status, count(*) FROM staged_books GROUP BY ALL ORDER BY ALL"
+$ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 'read' GROUP BY 1 ORDER BY 2 DESC"
 ```
 
 ## Where your data lives

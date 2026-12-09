@@ -19,11 +19,17 @@ def test_tables_list_the_public_ones_in_reading_order(conn):
 
     assert result.level == "tables"
     assert [t.name for t in result.tables] == list(catalog.PUBLIC_RELATIONS)
-    staged = result.tables[0]
-    assert staged.kind == "view"
-    assert staged.rows == 17
-    assert "source" in staged.description
-    assert result.tables[1].kind == "table"
+    books = result.tables[0]
+    assert books.name == "books" and books.kind == "table"
+    assert "reads" in books.description
+    assert result.tables[-1].name == "book_identity"
+    assert result.tables[-1].kind == "view"
+
+
+def test_the_staging_tables_are_internal_once_there_is_a_library(conn):
+    shown = {t.name: t for t in describe_schema(include_internal=True).tables}
+    assert shown["staged_books"].internal and shown["staging_goodreads"].internal
+    assert shown["staged_books"].rows == 17
 
 
 def test_internal_tables_are_listed_only_on_request(conn):

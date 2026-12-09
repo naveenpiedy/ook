@@ -274,7 +274,7 @@ def test_each_import_is_recorded(conn):
 def test_ingest_takes_a_folder(exports, empty_conn):
     result = ingest_plugin([exports])
     assert sorted(item.source for item in result.imported) == ["goodreads", "hardcover", "storygraph"]
-    assert db.library_state() == "staged"
+    assert db.library_state() == "ready"  # ingest ends by merging
 
 
 def test_ingest_refuses_two_exports_from_one_site(tmp_path, empty_conn):
@@ -338,10 +338,9 @@ def test_paused_is_its_own_status():
 
 def test_type_structure_covers_every_staging_column(empty_conn):
     for table in ("staging_goodreads", "staging_storygraph", "staging_hardcover"):
-        columns = ingest._columns(empty_conn, table)
-        structure = ingest._structure(empty_conn, table, columns)
-        assert set(structure) == set(columns)
-    assert ingest._type_structure('STRUCT("name" VARCHAR, "role" VARCHAR)[]') == [
+        columns = db.table_columns(table)
+        assert set(db._structure(table, columns)) == set(columns)
+    assert db.type_structure('STRUCT("name" VARCHAR, "role" VARCHAR)[]') == [
         {"name": "VARCHAR", "role": "VARCHAR"}
     ]
 

@@ -24,11 +24,14 @@ holds the lock only while a tool call is actually running.
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -60,7 +63,7 @@ class SchemaVersionError(OokError):
 _SCHEMA_SQL = Path(__file__).with_name("schema.sql")
 
 #: How far through the pipeline a database has got. See :func:`library_state`.
-LibraryState = Literal["empty", "staged"]
+LibraryState = Literal["empty", "staged", "ready"]
 
 #: Settings for every read-only connection. `read_only` alone stops writes to
 #: the database, but not to the filesystem: `COPY staging_goodreads TO 'x.csv'` still
@@ -412,12 +415,14 @@ def library_state() -> LibraryState:
     """How far through the pipeline this database has got.
 
     Returns:
-        ``"empty"`` if nothing has been imported, or ``"staged"`` once at
-        least one site's export has been. Later stages come with the tables
-        that make them possible.
+        ``"empty"`` if nothing has been imported, ``"staged"`` if an export
+        is imported but the library has no books yet, or ``"ready"`` once
+        the merged `books` table has rows.
     """
     with _lock:
         conn = get_connection()
+        if conn.execute("SELECT count(*) FROM books").fetchone()[0]:
+            return "ready"
         staged = conn.execute("SELECT count(*) FROM imports").fetchone()[0]
         return "staged" if staged else "empty"
 
@@ -443,3 +448,88 @@ def query(sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
             return []
         columns = [d[0] for d in cursor.description]
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+
+# ------------------------------------------------------------------ bulk writes
+
+def insert_rows(table: str, rows: list[dict[str, Any]]) -> None:
+    """Insert rows into a table in one statement.
+
+    The rows go over as one JSON document, converted by json_transform into
+    the table's own column types, read from the catalog. executemany would
+    convert and insert a row at a time, which is many times slower.
+
+    Only the columns some row supplies are inserted, so a column no row
+    mentions takes its default, such as a timestamp of now. A column some
+    rows supply and others leave out is NULL in those others.
+    """
+    if not rows:
+        return
+    conn = get_connection()
+    supplied = set().union(*(row.keys() for row in rows))
+    columns = [name for name in table_columns(table) if name in supplied]
+    # json_transform needs its structure as a constant, so it is written into
+    # the statement. It comes from the catalog, never from the data.
+    structure = json.dumps([_structure(table, columns)]).replace("'", "''")
+    conn.execute(
+        f"""
+        INSERT INTO {table} ({", ".join(columns)})
+        SELECT {", ".join(f"r.{name}" for name in columns)}
+        FROM (SELECT unnest(json_transform(?, '{structure}')) AS r)
+        """,
+        [json.dumps([{name: row.get(name) for name in columns} for row in rows], default=_json_value)],
+    )
+
+
+def table_columns(table: str) -> list[str]:
+    """A table's columns, in order."""
+    return [
+        row["column_name"]
+        for row in query(
+            """
+            SELECT column_name FROM duckdb_columns()
+            WHERE database_name = current_database() AND schema_name = 'main'
+              AND table_name = ?
+            ORDER BY column_index
+            """,
+            [table],
+        )
+    ]
+
+
+def _structure(table: str, columns: list[str]) -> dict[str, Any]:
+    types = {
+        row["column_name"]: row["data_type"]
+        for row in query(
+            """
+            SELECT column_name, data_type FROM duckdb_columns()
+            WHERE database_name = current_database() AND schema_name = 'main'
+              AND table_name = ?
+            """,
+            [table],
+        )
+    }
+    return {name: type_structure(types[name]) for name in columns}
+
+
+_STRUCT = re.compile(r"^STRUCT\((?P<fields>.*)\)$")
+
+
+def type_structure(data_type: str) -> Any:
+    """Translate a DuckDB type name into json_transform's structure notation."""
+    if data_type.endswith("[]"):
+        return [type_structure(data_type[:-2])]
+    match = _STRUCT.match(data_type)
+    if match:
+        fields = {}
+        for field in match["fields"].split(", "):
+            name, _, field_type = field.partition(" ")
+            fields[name.strip('"')] = type_structure(field_type)
+        return fields
+    return data_type
+
+
+def _json_value(value: Any) -> str:
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    raise TypeError(f"Cannot store {type(value).__name__} in a table.")

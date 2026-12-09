@@ -103,3 +103,39 @@ def test_database_path_falls_back_to_a_per_user_directory_when_installed(tmp_pat
     assert config.checkout_dir() is None
     assert config.db_path().parent.name == config.APP_NAME
     assert config.db_path().name == "ook.duckdb"
+
+
+# ------------------------------------------------------------------ site priorities
+
+def test_priorities_default_to_storygraph_hardcover_goodreads(monkeypatch):
+    monkeypatch.setattr(config, "_env_loaded", True)
+    assert config.source_priority() == ("storygraph", "hardcover", "goodreads")
+    assert config.rating_priority() == ("storygraph", "hardcover", "goodreads")
+
+
+def test_the_two_priorities_are_separate(monkeypatch):
+    monkeypatch.setattr(config, "_env_loaded", True)
+    monkeypatch.setenv(config.SOURCE_PRIORITY_ENV, "goodreads,storygraph,hardcover")
+    monkeypatch.setenv(config.RATING_PRIORITY_ENV, "storygraph,hardcover,goodreads")
+    assert config.source_priority() == ("goodreads", "storygraph", "hardcover")
+    assert config.rating_priority() == ("storygraph", "hardcover", "goodreads")
+
+
+def test_sites_left_out_follow_in_the_default_order(monkeypatch):
+    monkeypatch.setattr(config, "_env_loaded", True)
+    monkeypatch.setenv(config.RATING_PRIORITY_ENV, " Goodreads ")
+    assert config.rating_priority() == ("goodreads", "storygraph", "hardcover")
+
+
+def test_an_unknown_site_is_refused_with_the_known_ones(monkeypatch):
+    monkeypatch.setattr(config, "_env_loaded", True)
+    monkeypatch.setenv(config.SOURCE_PRIORITY_ENV, "storygraf,hardcover")
+    with pytest.raises(config.ConfigError, match="'storygraf'.*goodreads"):
+        config.source_priority()
+
+
+def test_a_repeated_site_is_refused(monkeypatch):
+    monkeypatch.setattr(config, "_env_loaded", True)
+    monkeypatch.setenv(config.RATING_PRIORITY_ENV, "hardcover,hardcover")
+    with pytest.raises(config.ConfigError, match="more than once"):
+        config.rating_priority()

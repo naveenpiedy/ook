@@ -164,6 +164,268 @@ SELECT 'hardcover' AS source, row_number, title, authors, series, series_positio
        pages, owned, review
 FROM staging_hardcover;
 
+-- ============================================================ identity
+--
+-- Which book is each staged row? The three sites often track different
+-- editions, so their ISBNs rarely agree, but Hardcover knows which editions
+-- belong to which book. Lookups are cached by what was looked up -- an ISBN,
+-- or a title and author -- never by row: a re-import renumbers the rows, and
+-- the answers must survive it. `book_identity` joins the two back together,
+-- so it always reflects the latest import with no further lookups.
+
+-- Lower-case letters and digits only, in any alphabet, accents removed.
+CREATE OR REPLACE MACRO ook_text_key(t) AS
+    regexp_replace(lower(strip_accents(coalesce(t, ''))), '[^\p{L}\p{N}]', '', 'g');
+
+-- A book's title and its first author's surname, as one cache key.
+CREATE OR REPLACE MACRO ook_lookup_key(title, authors) AS
+    ook_text_key(title) || '|'
+    || ook_text_key(list_last(string_split(trim(coalesce(authors[1], '')), ' ')));
+
+CREATE TABLE IF NOT EXISTS isbn_lookups (
+    isbn                 VARCHAR PRIMARY KEY,
+    hardcover_book_id    BIGINT,
+    hardcover_edition_id BIGINT,
+    looked_up_at         TIMESTAMP NOT NULL DEFAULT current_timestamp
+);
+
+CREATE TABLE IF NOT EXISTS title_lookups (
+    lookup_key          VARCHAR PRIMARY KEY,
+    title               VARCHAR NOT NULL,
+    author              VARCHAR,
+    method              VARCHAR NOT NULL,
+    hardcover_book_id   BIGINT,
+    hardcover_title     VARCHAR,
+    openlibrary_work_id VARCHAR,
+    openlibrary_title   VARCHAR,
+    looked_up_at        TIMESTAMP NOT NULL DEFAULT current_timestamp
+);
+
+-- Rows matched, by title and author, to a book in your own Hardcover
+-- library. Rebuilt from staging_hardcover after every import and every
+-- resolve, with no network: it is derived, not looked up.
+CREATE TABLE IF NOT EXISTS hardcover_library_matches (
+    lookup_key        VARCHAR PRIMARY KEY,
+    hardcover_book_id BIGINT NOT NULL,
+    hardcover_title   VARCHAR NOT NULL
+);
+
+CREATE OR REPLACE VIEW book_identity AS
+WITH staged AS (
+    SELECT source, row_number, title, authors, isbn13, isbn10,
+           ook_lookup_key(title, authors) AS lookup_key
+    FROM staged_books
+),
+placed AS (
+    SELECT
+        s.*,
+        h.hardcover_book_id   AS export_book,
+        h.hardcover_edition_id AS export_edition,
+        m.hardcover_book_id   AS library_book,
+        coalesce(i13.hardcover_book_id, i10.hardcover_book_id) AS isbn_book,
+        CASE WHEN i13.hardcover_book_id IS NOT NULL THEN i13.hardcover_edition_id
+             ELSE i10.hardcover_edition_id END AS isbn_edition,
+        t.hardcover_book_id   AS title_book,
+        t.openlibrary_work_id,
+        t.method              AS title_method
+    FROM staged s
+    LEFT JOIN staging_hardcover h ON s.source = 'hardcover' AND h.row_number = s.row_number
+    LEFT JOIN hardcover_library_matches m ON s.source <> 'hardcover' AND m.lookup_key = s.lookup_key
+    LEFT JOIN isbn_lookups i13 ON i13.isbn = s.isbn13
+    LEFT JOIN isbn_lookups i10 ON i10.isbn = s.isbn10
+    LEFT JOIN title_lookups t ON t.lookup_key = s.lookup_key
+),
+chosen AS (
+    SELECT *,
+        CASE WHEN source = 'hardcover' THEN export_book
+             ELSE coalesce(library_book, isbn_book, title_book) END AS book
+    FROM placed
+)
+SELECT
+    source,
+    row_number,
+    title,
+    authors[1] AS author,
+    book AS hardcover_book_id,
+    CASE WHEN source = 'hardcover' THEN export_edition
+         WHEN isbn_book = book THEN isbn_edition
+    END AS hardcover_edition_id,
+    openlibrary_work_id,
+    CASE
+        WHEN source = 'hardcover' THEN 'hardcover_export'
+        WHEN library_book IS NOT NULL THEN 'hardcover_library'
+        WHEN isbn_book IS NOT NULL THEN 'isbn'
+        WHEN title_method IS NOT NULL THEN title_method
+        ELSE 'pending'
+    END AS method,
+    lookup_key
+FROM chosen;
+
+-- ============================================================ metadata
+--
+-- What Hardcover says about each book and edition, cached by id so enrich
+-- asks only about what is new. `found` is false for an id Hardcover no
+-- longer has. A thin record -- one of Hardcover's duplicates, with no
+-- cover or credits -- borrows from a fuller record of the same book, and
+-- Open Library fills what is still missing: metadata_fallbacks records both.
+
+CREATE TABLE IF NOT EXISTS hardcover_books (
+    hardcover_book_id BIGINT PRIMARY KEY,
+    found             BOOLEAN NOT NULL,
+    slug              VARCHAR,
+    title             VARCHAR,
+    subtitle          VARCHAR,
+    description       VARCHAR,
+    release_date      DATE,
+    release_year      INTEGER,
+    pages             INTEGER,
+    rating            DOUBLE,
+    ratings_count     INTEGER,
+    users_count       INTEGER,
+    users_read_count  INTEGER,
+    cover_url         VARCHAR,
+    cover_color       VARCHAR,
+    genres            VARCHAR[],
+    moods             VARCHAR[],
+    tags              VARCHAR[],
+    content_warnings  VARCHAR[],
+    series            STRUCT(series_id BIGINT, name VARCHAR, position DOUBLE)[],
+    contributors      STRUCT(author_id BIGINT, name VARCHAR, role VARCHAR)[],
+    fetched_at        TIMESTAMP NOT NULL DEFAULT current_timestamp
+);
+
+CREATE TABLE IF NOT EXISTS hardcover_editions (
+    hardcover_edition_id BIGINT PRIMARY KEY,
+    found                BOOLEAN NOT NULL,
+    hardcover_book_id    BIGINT,
+    title                VARCHAR,
+    subtitle             VARCHAR,
+    isbn13               VARCHAR,
+    isbn10               VARCHAR,
+    asin                 VARCHAR,
+    edition_format       VARCHAR,
+    reading_format       VARCHAR,
+    pages                INTEGER,
+    audio_seconds        INTEGER,
+    release_date         DATE,
+    publisher            VARCHAR,
+    language             VARCHAR,
+    language_code        VARCHAR,
+    country              VARCHAR,
+    cover_url            VARCHAR,
+    fetched_at           TIMESTAMP NOT NULL DEFAULT current_timestamp
+);
+
+CREATE TABLE IF NOT EXISTS metadata_fallbacks (
+    hardcover_book_id       BIGINT PRIMARY KEY,
+    donor_book_id           BIGINT,
+    openlibrary_work_id     VARCHAR,
+    openlibrary_cover_url   VARCHAR,
+    openlibrary_description VARCHAR,
+    checked_at              TIMESTAMP NOT NULL DEFAULT current_timestamp
+);
+
+-- ============================================================ library
+--
+-- The merged library: what the staged rows from all three sites add up to.
+-- Rebuilt whole by `merge`, with no network, after every ingest, resolve and
+-- enrich -- so these are derived, and never edited in place. Keyed by
+-- book_id: the Hardcover book id, or for the rare book Hardcover does not
+-- have, a stable negative id made from its title and author.
+
+CREATE TABLE IF NOT EXISTS books (
+    book_id             BIGINT PRIMARY KEY,
+    hardcover_book_id   BIGINT,
+    openlibrary_work_id VARCHAR,
+    title               VARCHAR NOT NULL,
+    subtitle            VARCHAR,
+    authors             VARCHAR[] NOT NULL,
+    status              VARCHAR NOT NULL,
+    my_rating           DOUBLE,
+    my_rating_source    VARCHAR,
+    goodreads_rating    DOUBLE,
+    storygraph_rating   DOUBLE,
+    hardcover_rating    DOUBLE,
+    goodreads_status    VARCHAR,
+    storygraph_status   VARCHAR,
+    hardcover_status    VARCHAR,
+    read_count          INTEGER NOT NULL,
+    first_finished      DATE,
+    last_finished       DATE,
+    date_added          DATE,
+    owned               BOOLEAN NOT NULL,
+    sources             VARCHAR[] NOT NULL,
+    my_review           VARCHAR,
+    description         VARCHAR,
+    description_source  VARCHAR,
+    release_date        DATE,
+    release_year        INTEGER,
+    pages               INTEGER,
+    community_rating    DOUBLE,
+    community_ratings   INTEGER,
+    readers             INTEGER,
+    genres              VARCHAR[] NOT NULL,
+    moods               VARCHAR[] NOT NULL,
+    content_warnings    VARCHAR[] NOT NULL,
+    tags                VARCHAR[] NOT NULL,
+    series              VARCHAR,
+    series_position     DOUBLE,
+    cover_url           VARCHAR,
+    cover_color         VARCHAR,
+    cover_source        VARCHAR,
+    hardcover_url       VARCHAR,
+    metadata_source     VARCHAR NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reads (
+    book_id              BIGINT NOT NULL,
+    read_number          INTEGER NOT NULL,
+    status               VARCHAR NOT NULL,
+    started              DATE,
+    finished             DATE,
+    hardcover_edition_id BIGINT,
+    sources              VARCHAR[] NOT NULL,
+    edition_named_by     VARCHAR[] NOT NULL,
+    PRIMARY KEY (book_id, read_number)
+);
+
+CREATE TABLE IF NOT EXISTS editions (
+    hardcover_edition_id BIGINT PRIMARY KEY,
+    book_id              BIGINT NOT NULL,
+    title                VARCHAR,
+    isbn13               VARCHAR,
+    isbn10               VARCHAR,
+    asin                 VARCHAR,
+    edition_format       VARCHAR,
+    reading_format       VARCHAR,
+    pages                INTEGER,
+    audio_seconds        INTEGER,
+    release_date         DATE,
+    publisher            VARCHAR,
+    language             VARCHAR,
+    country              VARCHAR,
+    cover_url            VARCHAR,
+    times_read           INTEGER NOT NULL,
+    owned                BOOLEAN NOT NULL,
+    sources              VARCHAR[] NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS book_contributors (
+    book_id             BIGINT NOT NULL,
+    position            INTEGER NOT NULL,
+    name                VARCHAR NOT NULL,
+    role                VARCHAR NOT NULL,
+    hardcover_author_id BIGINT,
+    PRIMARY KEY (book_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS book_series (
+    book_id             BIGINT NOT NULL,
+    series              VARCHAR NOT NULL,
+    position            DOUBLE,
+    hardcover_series_id BIGINT
+);
+
 -- ============================================================ descriptions
 --
 -- Read back by describe_schema, which is how an agent learns what a column
@@ -301,3 +563,175 @@ COMMENT ON COLUMN staging_hardcover.sponsored_review IS 'Whether you marked the 
 COMMENT ON COLUMN staging_hardcover.review_date IS 'When the review was written.';
 COMMENT ON COLUMN staging_hardcover.review_url IS 'Link to the review elsewhere, if you gave one.';
 COMMENT ON COLUMN staging_hardcover.private_notes IS 'Your private notes, if any.';
+
+COMMENT ON TABLE book_identity IS 'Which book each staged row is: one row per row of staged_books, with the Hardcover book it was matched to. Rows from different sites with the same hardcover_book_id are the same book, often in different editions. Filled in by resolve; method says how each row was placed.';
+COMMENT ON COLUMN book_identity.source IS 'The site the row came from: goodreads, storygraph or hardcover.';
+COMMENT ON COLUMN book_identity.row_number IS 'Row in that site''s export; with source, joins to staged_books and the staging tables.';
+COMMENT ON COLUMN book_identity.title IS 'Title as that site gives it.';
+COMMENT ON COLUMN book_identity.author IS 'First author as that site gives it.';
+COMMENT ON COLUMN book_identity.hardcover_book_id IS 'Hardcover book id: the work, across all its editions. NULL when the row could not be placed on Hardcover.';
+COMMENT ON COLUMN book_identity.hardcover_edition_id IS 'Hardcover edition id, when the row came from Hardcover, or its ISBN names an edition of the chosen book.';
+COMMENT ON COLUMN book_identity.openlibrary_work_id IS 'Open Library work id, e.g. OL453662W, when Open Library was asked.';
+COMMENT ON COLUMN book_identity.method IS 'How the row was placed, most certain first: hardcover_export (a Hardcover row), hardcover_library (its title and author match a book in your own Hardcover library), isbn (its ISBN is a Hardcover edition), search (Hardcover search by title and author), open_library (Open Library found the work, and one of its ISBNs is on Hardcover), open_library_only (Open Library found it, Hardcover does not have it), not_found (nobody could place it), pending (not looked up yet: run resolve).';
+COMMENT ON COLUMN book_identity.lookup_key IS 'Normalised title and first author''s surname, the key title lookups are cached under.';
+
+COMMENT ON TABLE isbn_lookups IS 'Internal: every ISBN asked of Hardcover, and the edition it named. NULL ids mean Hardcover does not know the ISBN.';
+COMMENT ON COLUMN isbn_lookups.isbn IS 'The ISBN-10 or ISBN-13 looked up.';
+COMMENT ON COLUMN isbn_lookups.hardcover_book_id IS 'The book that edition belongs to, or NULL if Hardcover has no such ISBN.';
+COMMENT ON COLUMN isbn_lookups.hardcover_edition_id IS 'The edition with that ISBN.';
+COMMENT ON COLUMN isbn_lookups.looked_up_at IS 'When Hardcover was asked.';
+
+COMMENT ON TABLE title_lookups IS 'Internal: every title and author searched for, on Hardcover and then Open Library, and what was decided.';
+COMMENT ON COLUMN title_lookups.lookup_key IS 'Normalised title and first author''s surname.';
+COMMENT ON COLUMN title_lookups.title IS 'The title searched for.';
+COMMENT ON COLUMN title_lookups.author IS 'The author searched for.';
+COMMENT ON COLUMN title_lookups.method IS 'search, open_library, open_library_only or not_found; see book_identity.method.';
+COMMENT ON COLUMN title_lookups.hardcover_book_id IS 'The Hardcover book chosen, if any.';
+COMMENT ON COLUMN title_lookups.hardcover_title IS 'That book''s title on Hardcover, to check the match by eye.';
+COMMENT ON COLUMN title_lookups.openlibrary_work_id IS 'The Open Library work chosen, if Open Library was asked and found one.';
+COMMENT ON COLUMN title_lookups.openlibrary_title IS 'That work''s title on Open Library.';
+COMMENT ON COLUMN title_lookups.looked_up_at IS 'When the search ran.';
+
+COMMENT ON TABLE hardcover_library_matches IS 'Internal: rows from Goodreads and StoryGraph whose title and author match exactly one book in your own Hardcover library, by lookup key. Rebuilt after every import and resolve.';
+COMMENT ON COLUMN hardcover_library_matches.lookup_key IS 'Normalised title and first author''s surname.';
+COMMENT ON COLUMN hardcover_library_matches.hardcover_book_id IS 'The book in your Hardcover library it matches.';
+COMMENT ON COLUMN hardcover_library_matches.hardcover_title IS 'That book''s title in your Hardcover library.';
+
+COMMENT ON TABLE hardcover_books IS 'Internal: Hardcover''s metadata for each book, cached by id. Merged into books.';
+COMMENT ON COLUMN hardcover_books.hardcover_book_id IS 'Hardcover book id.';
+COMMENT ON COLUMN hardcover_books.found IS 'False if Hardcover no longer has this id.';
+COMMENT ON COLUMN hardcover_books.slug IS 'The book''s slug on hardcover.app.';
+COMMENT ON COLUMN hardcover_books.title IS 'Title.';
+COMMENT ON COLUMN hardcover_books.subtitle IS 'Subtitle.';
+COMMENT ON COLUMN hardcover_books.description IS 'Description.';
+COMMENT ON COLUMN hardcover_books.release_date IS 'First release date.';
+COMMENT ON COLUMN hardcover_books.release_year IS 'First release year.';
+COMMENT ON COLUMN hardcover_books.pages IS 'Typical page count.';
+COMMENT ON COLUMN hardcover_books.rating IS 'Average rating from Hardcover readers, out of 5.';
+COMMENT ON COLUMN hardcover_books.ratings_count IS 'How many Hardcover readers rated it.';
+COMMENT ON COLUMN hardcover_books.users_count IS 'How many Hardcover readers have it in their library.';
+COMMENT ON COLUMN hardcover_books.users_read_count IS 'How many Hardcover readers have read it.';
+COMMENT ON COLUMN hardcover_books.cover_url IS 'Cover image URL.';
+COMMENT ON COLUMN hardcover_books.cover_color IS 'The cover''s dominant colour, as a hex code.';
+COMMENT ON COLUMN hardcover_books.genres IS 'Community genres, most used first.';
+COMMENT ON COLUMN hardcover_books.moods IS 'Community moods, most used first.';
+COMMENT ON COLUMN hardcover_books.tags IS 'Other community tags, most used first.';
+COMMENT ON COLUMN hardcover_books.content_warnings IS 'Community content warnings, most used first.';
+COMMENT ON COLUMN hardcover_books.series IS 'Every series the book belongs to, with its position.';
+COMMENT ON COLUMN hardcover_books.contributors IS 'Everyone credited, with their role, in Hardcover''s order.';
+COMMENT ON COLUMN hardcover_books.fetched_at IS 'When this was fetched.';
+
+COMMENT ON TABLE hardcover_editions IS 'Internal: Hardcover''s metadata for each edition, cached by id. Merged into editions.';
+COMMENT ON COLUMN hardcover_editions.hardcover_edition_id IS 'Hardcover edition id.';
+COMMENT ON COLUMN hardcover_editions.found IS 'False if Hardcover no longer has this id.';
+COMMENT ON COLUMN hardcover_editions.hardcover_book_id IS 'The book it is an edition of.';
+COMMENT ON COLUMN hardcover_editions.title IS 'Title of this edition.';
+COMMENT ON COLUMN hardcover_editions.subtitle IS 'Subtitle of this edition.';
+COMMENT ON COLUMN hardcover_editions.isbn13 IS 'ISBN-13.';
+COMMENT ON COLUMN hardcover_editions.isbn10 IS 'ISBN-10.';
+COMMENT ON COLUMN hardcover_editions.asin IS 'Amazon ASIN.';
+COMMENT ON COLUMN hardcover_editions.edition_format IS 'Format as the publisher describes it, e.g. Mass Market Paperback, Kindle.';
+COMMENT ON COLUMN hardcover_editions.reading_format IS 'How it is read: Read (print), Ebook or Listened (audio).';
+COMMENT ON COLUMN hardcover_editions.pages IS 'Page count.';
+COMMENT ON COLUMN hardcover_editions.audio_seconds IS 'Length of an audiobook, in seconds.';
+COMMENT ON COLUMN hardcover_editions.release_date IS 'Release date of this edition.';
+COMMENT ON COLUMN hardcover_editions.publisher IS 'Publisher.';
+COMMENT ON COLUMN hardcover_editions.language IS 'Language, e.g. English.';
+COMMENT ON COLUMN hardcover_editions.language_code IS 'Two-letter language code, e.g. en.';
+COMMENT ON COLUMN hardcover_editions.country IS 'Country of publication.';
+COMMENT ON COLUMN hardcover_editions.cover_url IS 'This edition''s cover image URL.';
+COMMENT ON COLUMN hardcover_editions.fetched_at IS 'When this was fetched.';
+
+COMMENT ON TABLE metadata_fallbacks IS 'Internal: for books whose Hardcover record lacks a cover, credits or description, the fuller Hardcover record and Open Library work used to fill the gaps.';
+COMMENT ON COLUMN metadata_fallbacks.hardcover_book_id IS 'The book with gaps.';
+COMMENT ON COLUMN metadata_fallbacks.donor_book_id IS 'Another Hardcover record of the same title and author, with more filled in; NULL if none was found.';
+COMMENT ON COLUMN metadata_fallbacks.openlibrary_work_id IS 'The Open Library work matched, if Open Library was asked.';
+COMMENT ON COLUMN metadata_fallbacks.openlibrary_cover_url IS 'Open Library''s cover image URL.';
+COMMENT ON COLUMN metadata_fallbacks.openlibrary_description IS 'Open Library''s description.';
+COMMENT ON COLUMN metadata_fallbacks.checked_at IS 'When the fallbacks were looked for.';
+
+COMMENT ON TABLE books IS 'Your library: one row per book (the work, across editions and sites), merged from Goodreads, StoryGraph and Hardcover, with Hardcover''s metadata. Each read is in reads; the edition read is in editions; people in book_contributors; series in book_series. Rebuilt by merge.';
+COMMENT ON COLUMN books.book_id IS 'Primary key: the Hardcover book id, or a negative id for a book Hardcover does not have. Joins to reads, editions, book_contributors and book_series.';
+COMMENT ON COLUMN books.hardcover_book_id IS 'Hardcover book id; NULL for a book Hardcover does not have.';
+COMMENT ON COLUMN books.openlibrary_work_id IS 'Open Library work id, when known.';
+COMMENT ON COLUMN books.title IS 'Title, from Hardcover when enriched, otherwise from the sites.';
+COMMENT ON COLUMN books.subtitle IS 'Subtitle.';
+COMMENT ON COLUMN books.authors IS 'Authors, in credit order. Illustrators, translators, narrators and others are in book_contributors.';
+COMMENT ON COLUMN books.status IS 'Your status, merged: read, reading, paused, want (to read) or dnf (did not finish). The furthest along across the sites wins, except that a dnf on StoryGraph or Hardcover beats a Goodreads read, since Goodreads has no dnf.';
+COMMENT ON COLUMN books.my_rating IS 'Your rating out of 5, from the first site in OOK_RATING_PRIORITY that has one. NULL if unrated everywhere.';
+COMMENT ON COLUMN books.my_rating_source IS 'The site my_rating came from.';
+COMMENT ON COLUMN books.goodreads_rating IS 'Your Goodreads rating (whole stars).';
+COMMENT ON COLUMN books.storygraph_rating IS 'Your StoryGraph rating (quarter stars).';
+COMMENT ON COLUMN books.hardcover_rating IS 'Your Hardcover rating (half stars).';
+COMMENT ON COLUMN books.goodreads_status IS 'Your status on Goodreads; NULL if not there.';
+COMMENT ON COLUMN books.storygraph_status IS 'Your status on StoryGraph; NULL if not there.';
+COMMENT ON COLUMN books.hardcover_status IS 'Your status on Hardcover; NULL if not there.';
+COMMENT ON COLUMN books.read_count IS 'Times read, finished or abandoned: the rows for it in reads, not counting one in progress.';
+COMMENT ON COLUMN books.first_finished IS 'When you first finished (or stopped) it.';
+COMMENT ON COLUMN books.last_finished IS 'When you last finished (or stopped) it.';
+COMMENT ON COLUMN books.date_added IS 'When you first added it on any site.';
+COMMENT ON COLUMN books.owned IS 'Whether any site has it marked as owned.';
+COMMENT ON COLUMN books.sources IS 'The sites it is on: goodreads, storygraph, hardcover.';
+COMMENT ON COLUMN books.my_review IS 'Your review, from the first site in OOK_RATING_PRIORITY that has one.';
+COMMENT ON COLUMN books.description IS 'Description of the book.';
+COMMENT ON COLUMN books.description_source IS 'Where the description came from: hardcover, hardcover_duplicate (a fuller Hardcover record of the same book) or open_library.';
+COMMENT ON COLUMN books.release_date IS 'First release date.';
+COMMENT ON COLUMN books.release_year IS 'First release year.';
+COMMENT ON COLUMN books.pages IS 'Typical page count. The edition you read may differ: see editions.pages.';
+COMMENT ON COLUMN books.community_rating IS 'Average rating from Hardcover readers, out of 5.';
+COMMENT ON COLUMN books.community_ratings IS 'How many Hardcover readers rated it.';
+COMMENT ON COLUMN books.readers IS 'How many Hardcover readers have it in their library: a measure of popularity.';
+COMMENT ON COLUMN books.genres IS 'Community genres from Hardcover, most used first, e.g. Fantasy.';
+COMMENT ON COLUMN books.moods IS 'Community moods from Hardcover, most used first, e.g. funny.';
+COMMENT ON COLUMN books.content_warnings IS 'Community content warnings from Hardcover.';
+COMMENT ON COLUMN books.tags IS 'Other community tags from Hardcover.';
+COMMENT ON COLUMN books.series IS 'The main series it belongs to; every series is in book_series.';
+COMMENT ON COLUMN books.series_position IS 'Its position in that series, e.g. 4 or 4.5.';
+COMMENT ON COLUMN books.cover_url IS 'Cover image URL.';
+COMMENT ON COLUMN books.cover_color IS 'The cover''s dominant colour, as a hex code.';
+COMMENT ON COLUMN books.cover_source IS 'Where the cover came from: hardcover, edition (the edition you read), hardcover_duplicate or open_library.';
+COMMENT ON COLUMN books.hardcover_url IS 'The book''s page on hardcover.app.';
+COMMENT ON COLUMN books.metadata_source IS 'hardcover if enriched from the book''s own Hardcover record, hardcover_duplicate if mostly from a fuller record of the same book, sites if not enriched (run enrich).';
+
+COMMENT ON TABLE reads IS 'One row per time you read a book: re-reads are separate rows. Reads on different sites finishing within 7 days of each other are one read. A read some site counts but cannot date has no dates. The edition is the one at least two sites agree on, otherwise the first site in OOK_SOURCE_PRIORITY that names one.';
+COMMENT ON COLUMN reads.book_id IS 'The book. Joins to books.book_id.';
+COMMENT ON COLUMN reads.read_number IS 'Which read this is: 1 for the first. Dated reads first, in order, then undated ones, then one in progress.';
+COMMENT ON COLUMN reads.status IS 'read (finished), dnf (stopped), reading or paused (in progress).';
+COMMENT ON COLUMN reads.started IS 'When you started, if any site recorded it. Goodreads exports never do.';
+COMMENT ON COLUMN reads.finished IS 'When you finished or stopped. NULL for a read in progress or one no site dated.';
+COMMENT ON COLUMN reads.hardcover_edition_id IS 'The edition read, when known. Joins to editions.';
+COMMENT ON COLUMN reads.sources IS 'The sites that recorded this read.';
+COMMENT ON COLUMN reads.edition_named_by IS 'The sites that named the chosen edition.';
+
+COMMENT ON TABLE editions IS 'The editions you read or own, with Hardcover''s metadata. Editions the sites attach to books you have not read are left out: a to-read book has no edition.';
+COMMENT ON COLUMN editions.hardcover_edition_id IS 'Hardcover edition id. Joins to reads.';
+COMMENT ON COLUMN editions.book_id IS 'The book. Joins to books.book_id.';
+COMMENT ON COLUMN editions.title IS 'Title of this edition.';
+COMMENT ON COLUMN editions.isbn13 IS 'ISBN-13.';
+COMMENT ON COLUMN editions.isbn10 IS 'ISBN-10.';
+COMMENT ON COLUMN editions.asin IS 'Amazon ASIN.';
+COMMENT ON COLUMN editions.edition_format IS 'Format as the publisher describes it, e.g. Mass Market Paperback, Kindle.';
+COMMENT ON COLUMN editions.reading_format IS 'How it is read: Read (print), Ebook or Listened (audio).';
+COMMENT ON COLUMN editions.pages IS 'Page count of this edition.';
+COMMENT ON COLUMN editions.audio_seconds IS 'Length of an audiobook, in seconds.';
+COMMENT ON COLUMN editions.release_date IS 'Release date of this edition.';
+COMMENT ON COLUMN editions.publisher IS 'Publisher.';
+COMMENT ON COLUMN editions.language IS 'Language, e.g. English.';
+COMMENT ON COLUMN editions.country IS 'Country of publication.';
+COMMENT ON COLUMN editions.cover_url IS 'This edition''s cover image URL.';
+COMMENT ON COLUMN editions.times_read IS 'Reads of this edition.';
+COMMENT ON COLUMN editions.owned IS 'Whether a site marks this edition as owned.';
+COMMENT ON COLUMN editions.sources IS 'The sites that name this edition for a read or a copy you own.';
+
+COMMENT ON TABLE book_contributors IS 'Everyone credited on each book, with their role: Author, Translator, Illustrator, Narrator, Penciller and so on. From Hardcover when enriched, otherwise the authors the sites list.';
+COMMENT ON COLUMN book_contributors.book_id IS 'The book. Joins to books.book_id.';
+COMMENT ON COLUMN book_contributors.position IS 'Order of the credit, from 1.';
+COMMENT ON COLUMN book_contributors.name IS 'The person''s name.';
+COMMENT ON COLUMN book_contributors.role IS 'Their role, e.g. Author, Translator, Narrator, Penciller.';
+COMMENT ON COLUMN book_contributors.hardcover_author_id IS 'Hardcover''s id for the person, to tell apart two people with one name.';
+
+COMMENT ON TABLE book_series IS 'Every series each book belongs to, with its position. A book can be in several, e.g. Discworld and Discworld - Death.';
+COMMENT ON COLUMN book_series.book_id IS 'The book. Joins to books.book_id.';
+COMMENT ON COLUMN book_series.series IS 'Series name.';
+COMMENT ON COLUMN book_series.position IS 'Position in the series; NULL if unnumbered.';
+COMMENT ON COLUMN book_series.hardcover_series_id IS 'Hardcover''s id for the series.';

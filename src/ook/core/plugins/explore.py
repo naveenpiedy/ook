@@ -10,6 +10,7 @@ from ook.core import db
 from ook.core.catalog import SchemaDescription, describe
 from ook.core.db import LibraryState
 from ook.core.errors import OokError
+from ook.core.merge import MergeResult, library_summary
 from ook.core.querying import DEFAULT_MAX_ROWS, QueryResult, run_select
 from ook.core.registry import plugin
 from ook.core.results import Result
@@ -53,6 +54,10 @@ class SourceSummary(Result):
     status."""
     rated: int
     """Rows with a rating."""
+    on_hardcover: int
+    """Rows placed on a Hardcover book, by the export itself or by resolve."""
+    not_looked_up: int
+    """Rows resolve has not looked up yet."""
     first_finished: date | None
     """The earliest finish date in the export."""
     last_finished: date | None
@@ -63,8 +68,11 @@ class Overview(Result):
     """What your library holds, and how far through the pipeline it is."""
 
     state: LibraryState
-    """`empty`: nothing imported. `staged`: at least one site's export is
-    imported, and queryable in the staging tables."""
+    """`empty`: nothing imported. `staged`: an export is imported but the
+    library has no books yet. `ready`: books are merged and queryable."""
+    library: MergeResult
+    """The merged library: books, reads, editions, and how complete their
+    metadata is."""
     sources: list[SourceSummary]
     """One entry per site imported, in the order goodreads, storygraph,
     hardcover."""
@@ -122,11 +130,13 @@ def overview() -> Overview:
     """Summarise what is in your library, without opening anything.
 
     Works at any stage of the pipeline, so it is also the quickest way to see
-    whether an import landed: which sites are imported, from which file, and
-    how many books each has read, reading, to-read and abandoned.
+    whether an import landed and what is left to do: how many books, reads
+    and editions the library holds, how many still lack metadata or a cover,
+    and for each site imported, its file and how many rows are read,
+    reading, to-read, abandoned and placed on Hardcover.
 
     Returns:
-        The pipeline's state, and a summary of each site imported.
+        The pipeline's state, the merged library, and each site imported.
     """
     sources = [
         SourceSummary(**row)
@@ -138,16 +148,22 @@ def overview() -> Overview:
                    count(*) FILTER (b.status = 'want')    AS want,
                    count(*) FILTER (b.status = 'dnf')     AS dnf,
                    count(b.my_rating)                     AS rated,
+                   count(b.hardcover_book_id)             AS on_hardcover,
+                   count(*) FILTER (b.method = 'pending') AS not_looked_up,
                    min(b.date_finished)                   AS first_finished,
                    max(b.date_finished)                   AS last_finished
             FROM imports i
-            LEFT JOIN staged_books b USING (source)
+            LEFT JOIN (
+                SELECT s.*, i.hardcover_book_id, i.method
+                FROM staged_books s
+                JOIN book_identity i USING (source, row_number)
+            ) b USING (source)
             GROUP BY i.source, i.file_name, i.imported_at, i.rows
             ORDER BY list_position(['goodreads', 'storygraph', 'hardcover'], i.source)
             """
         )
     ]
-    return Overview(state=db.library_state(), sources=sources)
+    return Overview(state=db.library_state(), library=library_summary(), sources=sources)
 
 
 @plugin(category="explore")
@@ -163,17 +179,18 @@ def describe_schema(
     lists the tables and what each holds. Name a table to see its columns,
     types and meanings. Name a column too to see the values it actually
     holds, most common first -- worth doing before filtering on text, since
-    a filter only matches the exact spelling stored (a Goodreads shelf is
-    "murder-mysteries", not "Mystery"). Add search to find a particular
-    value, such as an author's name, including near misspellings.
+    a filter only matches the exact spelling stored (the genre is "Humour",
+    not "Humor"). Add search to find a particular value, such as an
+    author's name, including near misspellings.
 
     Args:
-        table: A table or view to describe, e.g. "staged_books".
-        column: A column of that table whose values to show, e.g. "status".
+        table: A table or view to describe, e.g. "books".
+        column: A column of that table whose values to show, e.g. "genres".
         search: Text to look for among that column's values. Case-insensitive,
             and tolerant of small misspellings.
         include_internal: Also list the pipeline's internal tables, which
-            record imports and settings and are rarely what a question needs.
+            hold each site's raw export and cached lookups, and are rarely what
+            a question needs.
 
     Returns:
         The tables, one table's columns, or one column's values, with a hint
@@ -192,14 +209,15 @@ def query(sql: str, max_rows: int = DEFAULT_MAX_ROWS) -> QueryResult:
     """Run a read-only SQL query against your library.
 
     DuckDB SQL: one SELECT statement (WITH and FROM-first are fine). Use
-    describe_schema first to find tables, columns and exact values. For now
-    the library holds each site's export as imported: staged_books puts
-    Goodreads, StoryGraph and Hardcover side by side on the columns they
-    share, one row per export row, with source saying which site; the
-    staging_goodreads, staging_storygraph and staging_hardcover tables hold
-    everything each site exported. List columns such as authors, tags and
-    shelves hold lists: filter them with list_contains(tags, 'discworld') and
-    count across them with unnest(authors).
+    describe_schema first to find tables, columns and exact values. The main
+    tables are books (one row per book, merged across Goodreads, StoryGraph
+    and Hardcover: your status, rating and dates, with description, genres,
+    moods, series and cover), reads (one row per read, re-reads separate,
+    with dates and the edition read), editions, book_contributors (everyone
+    credited, by role) and book_series. Join on book_id. List columns such
+    as authors, genres and moods hold lists: filter them with
+    list_contains(genres, 'Fantasy') and count across them with
+    unnest(genres).
 
     Prefer asking the database for the answer -- counts, averages, top tens --
     over fetching rows to work it out, and select only the columns needed:

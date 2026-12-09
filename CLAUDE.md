@@ -30,6 +30,10 @@ real library without asking.
 | `src/ook/core/db.py` | Connections, sessions, schema bootstrap |
 | `src/ook/core/schema.sql` | Every table, view and column description |
 | `src/ook/core/ingest.py` | Recognising and parsing each site's export into staging |
+| `src/ook/core/resolve.py` | Placing staged rows on Hardcover books; title/author matching |
+| `src/ook/core/enrich.py` | Book and edition metadata, with fallbacks for thin records |
+| `src/ook/core/merge.py` | The merge rules, and rebuilding the library tables |
+| `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
 | `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`; a test checks they match |
 
@@ -72,7 +76,24 @@ Specific to ook:
   `date_added`, `date_started`, `date_finished`, `pages`, `owned`, `review`,
   so `staged_books` can put them side by side. A site that lacks one keeps the
   column as NULL.
-- **Tests never read a real export.** Fixtures are invented rows that
+- **Network.** All HTTP goes through `http.PoliteSession` (pacing, retries
+  on 429/5xx/connection errors only). Hardcover: ~1 request a second,
+  5,000 a day; GraphQL errors arrive inside 200 responses and must raise,
+  never read as "not found", because a not-found answer is cached.
+- **Matching is strict.** A title/author match needs both to agree;
+  subtitles count only when one side has none. Uncertain rows are left
+  unplaced, never guessed. `resolve.text_key` mirrors the `ook_text_key`
+  SQL macro (a test checks).
+- **The library tables are derived.** `books`, `reads`, `editions`,
+  `book_contributors` and `book_series` are rebuilt whole by `merge_all`;
+  never edit them in place, change the rules or the inputs instead.
+- **Settings.** `OOK_SOURCE_PRIORITY` (edition tie-break) and
+  `OOK_RATING_PRIORITY`, both read via `config`. `tests/conftest.py` keeps the
+  developer's `.env` out of every test.
+- **Plugin modules are reloaded by discovery,** so a result model shared by
+  several plugins must live in a core module (see `merge.MergeResult`), or
+  pydantic sees two classes of one name.
+- **Tests never read a real export, or the network.** Fixtures are invented rows that
   reproduce real quirks; change them via `make_fixtures.py`.
 - **DuckDB 2.0**: lambdas use `lambda x: ...`, not `x -> ...`; `PRAGMA` is no
   longer parsed as a SELECT, so `query` refuses it.
@@ -89,18 +110,43 @@ Work goes step by step: plan agreed first, pause after each step.
 
 1. **Done (2026-12-09):** skeleton, staging schema, `ook ingest` for all
    three sites, `overview` / `describe-schema` / `query`.
-2. **Merge** staging into `books` (works), `editions` and `reads`. Proposed
-   rules, from the real exports, to agree before building:
-   - status: the furthest-along wins, but a `dnf` from StoryGraph or
-     Hardcover beats a Goodreads `read` (Goodreads has no DNF);
-   - ratings and dates: Hardcover, then StoryGraph, then Goodreads, keeping
-     every site's value so differences stay queryable;
-   - the same read: finish dates within about a week (Goodreads dates run a
-     day early, a timezone shift);
-   - a book on one site only is kept, tagged with its source.
-3. **Resolve** each book to a Hardcover id (ISBN first, then title and
-   author), Open Library as the fallback.
-4. **Enrich**: metadata, community genres and moods, series, authors.
+2. **Done (2026-12-09): resolve.** Swapped ahead of the merge, because the
+   sites mostly track different editions, so ISBNs alone link only about
+   half the rows and titles alone make false matches. `book_identity` places
+   every staged row on a Hardcover book: your Hardcover export, then your
+   Hardcover library by title and author (beats ISBN, because Hardcover has
+   duplicate records and the one you chose should win), then ISBN, then
+   Hardcover search, then Open Library. Lookups are cached by what was asked
+   (ISBN, or title + author key), never by row number, since re-imports
+   renumber rows. On the real library: 324 rows, all placed, 119 books.
+3. **Done (2026-12-09): merge and metadata** (the old steps 3 and 4,
+   together so `books` came out complete). `ook enrich` caches Hardcover
+   metadata by id (`hardcover_books`, `hardcover_editions`); a thin record
+   (one of Hardcover's duplicates) borrows from a fuller record of the same
+   title and author, and Open Library fills a cover or description still
+   missing (`metadata_fallbacks`). No author known means no borrowing.
+   `ook merge` rebuilds `books`, `reads`, `editions`, `book_contributors` and
+   `book_series` from staging, with no network; ingest, resolve and enrich
+   all end with it. Rules, decided with Naveen:
+   - a book is the work; to-read needs no edition (editions sites attach to
+     to-read rows are dropped, kept in staging). A read has an edition when
+     one is known;
+   - a read's edition: one two sites agree on, otherwise the first site in
+     `OOK_SOURCE_PRIORITY` that names one;
+   - rating: the first site in `OOK_RATING_PRIORITY` with one; every site's
+     rating kept beside it;
+   - status: furthest along wins, but a dnf on StoryGraph or Hardcover beats
+     a Goodreads read; a finish date means read;
+   - dates are not a preference: reads on different sites within 7 days are
+     one read (the agreed date; on a tie the later, as Goodreads runs a day
+     early), further apart they are re-reads. Counted but undated reads
+     (Goodreads "read twice") are kept as reads with no dates;
+   - a book on one site only is kept.
+   On the real library: 119 books, 63 reads, 56 editions; 7 books without
+   a cover and 14 without a description: Batman single issues, plus the
+   unannounced Percy Jackson #8, an authorless Norse Mythology duplicate in
+   the Hardcover library, and a Subtle Art gift-edition record.
+4. Merged into step 3.
 5. **Sync** through the Hardcover API (re-reads need it; the export holds one
    read per book).
 6. Plugins ported from Project Summer, then book-only ones; MCP server.
