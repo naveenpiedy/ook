@@ -38,6 +38,7 @@ from typing import Any, Literal
 import duckdb
 
 from ook import config
+from ook.core import migrations
 from ook.core.errors import (
     DatabaseBusyError,
     DatabaseRecoveryError,
@@ -46,14 +47,9 @@ from ook.core.errors import (
     NoDatabaseError,
 )
 
-#: Bumped whenever schema.sql changes in a way an existing database cannot
-#: simply absorb. The DDL is all CREATE ... IF NOT EXISTS, so an existing
-#: table is left exactly as it is -- a changed column would otherwise be
-#: silently ignored, and the next statement referencing it would fail with an
-#: incomprehensible binder error.
-#:
-#: 1: initial schema: staging tables for the three sites.
-SCHEMA_VERSION = "1"
+#: The schema version this ook brings a library to: one past the last
+#: migration applied. See core/migrations.py for how a table changes.
+SCHEMA_VERSION = str(migrations.latest())
 
 
 class SchemaVersionError(OokError):
@@ -107,45 +103,74 @@ _session_lock = threading.Lock()
 
 
 def init_schema(conn: duckdb.DuckDBPyConnection) -> None:
-    """Create every table, index and view, if schema.sql has changed since last time.
+    """Bring a library's schema up to date: migrations, then schema.sql.
 
-    Safe to call on every open. It records a fingerprint of schema.sql and
-    only re-applies the file when that fingerprint differs -- a new database,
-    or an upgrade that brings new tables or descriptions -- so an everyday
-    open writes nothing at all.
+    A new library is made straight from schema.sql. An existing one first
+    has every migration it lacks applied, in order, each in its own
+    transaction; then schema.sql is re-applied, for new tables, views and
+    descriptions, but only if it has changed since last time. So an
+    everyday open, with nothing new, writes nothing at all.
 
-    That matters because of a DuckDB 1.5 bug. A `COMMENT ON COLUMN` left in
-    the write-ahead log cannot be replayed: if a process is killed before
-    closing -- Ctrl+C on a command, a chat client restarting its MCP server --
-    the database refuses to open until the log is moved aside. Re-applying
-    schema.sql on every open put a hundred such statements in the log every
-    time. Now they are written only when something changed, and checkpointed
-    into the main file straight away.
+    That matters because of a DuckDB 1.5 bug, since fixed in 2.0: a
+    `COMMENT ON COLUMN` left in the write-ahead log could not be replayed,
+    and a process killed before closing left a library that would not open.
+    Schema changes are still written only when there is something to change,
+    and checkpointed into the main file straight away.
 
     Raises:
-        SchemaVersionError: If the database was built by a different version
-            of this schema. There is no migration tooling yet, and applying
-            the current DDL over an older layout would half-work: new tables
-            would appear while changed ones stayed as they were.
+        SchemaVersionError: If the library was made by a newer ook, or
+            predates version tracking.
+        MigrationError: If a migration fails. It is rolled back, and the
+            library is left at the version it had before.
     """
     existing = schema_version(conn)
-    if existing is not None:
-        _require_current_version(existing)
-
     text = _SCHEMA_SQL.read_text(encoding="utf-8")
     fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    if existing is not None and _recorded_fingerprint(conn) == fingerprint:
+
+    if existing is None:
+        _apply_schema_sql(conn, text, fingerprint)
         return
 
+    current = _version_number(existing)
+    if current > migrations.latest():
+        raise SchemaVersionError(_too_new(current))
+    for migration in migrations.pending(current):
+        _apply_migration(conn, migration)
+
+    if current < migrations.latest() or _recorded_fingerprint(conn) != fingerprint:
+        _apply_schema_sql(conn, text, fingerprint)
+
+
+class MigrationError(OokError):
+    """A migration failed, and was rolled back."""
+
+
+def _apply_migration(conn: duckdb.DuckDBPyConnection, migration: migrations.Migration) -> None:
+    conn.execute("BEGIN TRANSACTION")
+    try:
+        for statement in migration.statements:
+            conn.execute(statement)
+        _record_version(conn, migration.version)
+        conn.execute("COMMIT")
+    except duckdb.Error as error:
+        conn.execute("ROLLBACK")
+        raise MigrationError(
+            f"Upgrading the library to schema version {migration.version} "
+            f"({migration.description}) failed, and was undone: the library is "
+            f"as it was. This is a bug in ook; please report it with this "
+            f"message. ({str(error).splitlines()[0]})"
+        ) from error
+
+
+def _apply_schema_sql(conn: duckdb.DuckDBPyConnection, text: str, fingerprint: str) -> None:
     conn.execute(text)
+    _record_version(conn, migrations.latest())
     conn.execute(
         """
-        INSERT INTO sync_state (key, value) VALUES
-            ('schema_version', ?), ('schema_fingerprint', ?)
-        ON CONFLICT (key) DO UPDATE SET value = excluded.value,
-                                        updated_at = now()
+        INSERT INTO sync_state (key, value) VALUES ('schema_fingerprint', ?)
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()
         """,
-        [SCHEMA_VERSION, fingerprint],
+        [fingerprint],
     )
     try:
         conn.execute("CHECKPOINT")
@@ -156,6 +181,16 @@ def init_schema(conn: duckdb.DuckDBPyConnection) -> None:
         pass
 
 
+def _record_version(conn: duckdb.DuckDBPyConnection, version: int) -> None:
+    conn.execute(
+        """
+        INSERT INTO sync_state (key, value) VALUES ('schema_version', ?)
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()
+        """,
+        [str(version)],
+    )
+
+
 def _recorded_fingerprint(conn: duckdb.DuckDBPyConnection) -> str | None:
     row = conn.execute(
         "SELECT value FROM sync_state WHERE key = 'schema_fingerprint'"
@@ -163,13 +198,37 @@ def _recorded_fingerprint(conn: duckdb.DuckDBPyConnection) -> str | None:
     return row[0] if row else None
 
 
-def _require_current_version(existing: str) -> None:
-    if existing != SCHEMA_VERSION:
+def _version_number(existing: str) -> int:
+    """The recorded version as a number, refusing a library ook cannot upgrade."""
+    if not existing.isdigit() or int(existing) < migrations.BASELINE:
         raise SchemaVersionError(
-            f"This database uses schema version {existing}, but this version "
-            f"of the tool expects {SCHEMA_VERSION}. There is no automatic "
-            f"migration yet. Re-create it by deleting the file and running "
-            f"ingestion again, or point OOK_DB at a different path."
+            f"This library has schema version {existing}, from before ook kept "
+            f"track of versions, so it cannot be upgraded. Re-create it by "
+            f"deleting the file and importing again, or point OOK_DB at a "
+            f"different path."
+        )
+    return int(existing)
+
+
+def _too_new(current: int) -> str:
+    return (
+        f"This library has schema version {current}, made by a newer ook than "
+        f"this one (which knows up to {migrations.latest()}). Update ook -- "
+        f"git pull in its checkout -- and try again."
+    )
+
+
+def _require_current_version(existing: str) -> None:
+    """For a read-only open, which cannot upgrade: refuse anything not current."""
+    current = _version_number(existing)
+    if current > migrations.latest():
+        raise SchemaVersionError(_too_new(current))
+    if current < migrations.latest():
+        raise SchemaVersionError(
+            f"This library has schema version {current} and needs upgrading to "
+            f"{migrations.latest()}, which a read-only connection cannot do. Run "
+            f"any ook command, such as ook overview, or restart the MCP server, "
+            f"and it is upgraded on the way."
         )
 
 

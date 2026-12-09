@@ -36,7 +36,8 @@ real library without asking.
 | `src/ook/mcp_server.py` | FastMCP server generated from the registry (`ook-mcp`) |
 | `src/ook/prompts.py` | MCP prompts: text templates, pinned by `test_mcp_server.py::OFFERED_PROMPTS` |
 | `manifest.json`, `scripts/build_mcpb.py` | Claude Desktop extension; keep the manifest's version equal to pyproject's |
-| `src/ook/core/db.py` | Connections, sessions, schema bootstrap |
+| `src/ook/core/db.py` | Connections, sessions, schema bootstrap and applying migrations |
+| `src/ook/core/migrations.py` | Numbered changes to existing tables; how to add one |
 | `src/ook/core/schema.sql` | Every table, view and column description |
 | `src/ook/core/ingest.py` | Recognising and parsing each site's export into staging |
 | `src/ook/core/resolve.py` | Placing staged rows on Hardcover books; title/author matching |
@@ -63,13 +64,23 @@ Inherited from Project Summer, and still true here:
 - **stdout is reserved.** Plugins never print; use `progress.track` / `note`.
 - **Connections.** Plugins call `db.get_connection()` / `db.query()`, never
   open their own.
-- **Schema.** Everything in `schema.sql` is `IF NOT EXISTS`, re-applied only
-  when its fingerprint changes. New tables reach existing databases; new or
-  changed columns need a `SCHEMA_VERSION` bump in `db.py` and a rebuild --
-  cheap today (re-run `ook ingest export`), dearer once enrichment exists.
-  No foreign keys. Every table and column needs a `COMMENT ON` (a test
-  enforces it), and every table goes in `catalog.PUBLIC_RELATIONS` or
-  `INTERNAL_RELATIONS` (a test enforces that too).
+- **Schema.** `schema.sql` describes the schema as it is now; a new library
+  is made straight from it. Everything there is `IF NOT EXISTS`, re-applied
+  only when its fingerprint changes, so a new table reaches an existing
+  library on its own. A change to an existing table -- adding, renaming,
+  dropping or retyping a column -- goes in `schema.sql` *and* as a numbered
+  migration appended to `core/migrations.py` (how-to in that module's
+  docstring). Migrations run in order when any `ook` command or the MCP
+  server opens a library, each in its own transaction, then `schema.sql` is
+  re-applied for descriptions and views. Never edit a committed migration.
+  For the merged tables a new column is enough (the next merge fills it);
+  for staging, caches and `corrections` the migration must carry the data
+  across -- try it on a copy of the real library first. No foreign keys.
+  Every table and column needs a `COMMENT ON` (a test enforces it), and
+  every table goes in `catalog.PUBLIC_RELATIONS` or `INTERNAL_RELATIONS` (a
+  test enforces that too). Migrations are our own small runner, not
+  Alembic: Naveen's choice (2026-12-09), as ook has no SQLAlchemy models and
+  must upgrade itself on open.
 - **Bulk writes** go through one JSON document and `json_transform`, not
   `executemany` (see `ingest._store`).
 - **Distributable.** No hardcoded paths or usernames; config comes from env
@@ -101,9 +112,7 @@ Specific to ook:
   `book_contributors`, `book_series`, `book_shelves` and `my_impressions`
   are rebuilt whole by `merge_all`; never edit them in place, change the
   rules or the inputs instead. The user's own fixes live in `corrections`,
-  the one table nothing derives. New derived data goes in a new table, not a
-  new column on `books`: a new table reaches the existing library, a new
-  column means a rebuild.
+  the one table nothing derives.
 - **New write plugins over MCP** must be listed directly (write tools always
   are) and pinned in both `test_registry.py` and `test_mcp_server.py`. Any
   file a plugin writes goes under `config.output_dir()`, and a `Path`

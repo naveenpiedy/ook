@@ -98,7 +98,8 @@ def test_a_database_predating_version_tracking_reports_zero():
     assert db.schema_version(raw) == "0"
 
 
-def test_opening_an_older_database_is_refused_with_a_clear_message():
+def test_a_database_from_before_version_tracking_is_refused_with_a_clear_message():
+    """Migrations start from the baseline; nothing older can be upgraded."""
     raw = duckdb.connect(":memory:")
     raw.execute("CREATE TABLE books (book_id BIGINT PRIMARY KEY)")
 
@@ -107,7 +108,6 @@ def test_opening_an_older_database_is_refused_with_a_clear_message():
 
     message = str(error.value)
     assert "schema version 0" in message
-    assert db.SCHEMA_VERSION in message
     assert "delet" in message.lower()  # tells the user what to actually do
 
 
