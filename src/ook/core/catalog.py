@@ -57,6 +57,8 @@ INTERNAL_RELATIONS = frozenset(
         "hardcover_books",
         "hardcover_editions",
         "metadata_fallbacks",
+        "hardcover_series",
+        "hardcover_series_books",
         "sync_state",
     }
 )

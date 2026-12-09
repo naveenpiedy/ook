@@ -11,7 +11,15 @@ from test_resolve import EDITIONS, FakeHardcover, FakeOpenLibrary
 from ook import config
 from ook.core import db, merge
 from ook.core.enrich import enrich_all
-from ook.core.hardcover import BookDetails, Contributor, EditionDetails, SearchHit, SeriesEntry
+from ook.core.hardcover import (
+    BookDetails,
+    Contributor,
+    EditionDetails,
+    SearchHit,
+    SeriesBook,
+    SeriesDetails,
+    SeriesEntry,
+)
 from ook.core.ingest import ingest_file
 from ook.core.merge import ReadEvent, chosen_edition, chosen_rating, group_reads, merged_status
 from ook.core.openlibrary import Work
@@ -197,6 +205,36 @@ EDITION_DETAILS = {
 }
 
 
+
+def _entry(book_id, position, title, users, *, released="1990-01-01", year=None,
+           compilation=False, canonical=None):
+    return SeriesBook(book_id=book_id, position=position, title=title, release_date=released,
+                      release_year=year, users_count=users, featured=True,
+                      compilation=compilation, canonical_id=canonical)
+
+
+#: Two series Mort is in, as Hardcover lists them: duplicates, a translation,
+#: a short story at 1.5, an omnibus, and an unannounced book.
+SERIES = {
+    1018: SeriesDetails(1018, "Discworld", 51, 5, True, [
+        _entry(9900, 1.0, "The Discworld Collection", 9999, compilation=True),
+        _entry(700, 1.0, "The Colour of Magic", 5000, released="1983-11-24"),
+        _entry(7001, 1.0, "La couleur de la magie", 10),
+        _entry(7002, 1.0, "The Colour Of Magic", 3, canonical=700),
+        _entry(7015, 1.5, "Troll Bridge", 300),
+        _entry(7020, 2.0, "The Light Fantastic", 2500, released="1986-06-02"),
+        _entry(7030, 3.0, "Equal Rites", 2500, released=None, year=1987),
+        _entry(501, 4.0, "Mort", 3400, released="1987-11-12"),
+        _entry(7050, 5.0, "Sourcery", 1800, released="1988-05-01"),
+    ]),
+    5677: SeriesDetails(5677, "Discworld - Death", 3, 3, None, [
+        _entry(501, 1.0, "Mort", 3400, released="1987-11-12"),
+        _entry(7060, 2.0, "Reaper Man", 1700, released="1991-05-01"),
+        _entry(7099, 3.0, "Untitled", 400, released=None),
+    ]),
+}
+
+
 class EnrichingHardcover(FakeHardcover):
     def __init__(self, **kwargs):
         searches = {
@@ -207,6 +245,7 @@ class EnrichingHardcover(FakeHardcover):
         }
         super().__init__(searches=kwargs.pop("searches", searches), **kwargs)
         self.book_calls: list[list[int]] = []
+        self.series_calls: list[list[int]] = []
 
     def books_by_id(self, ids):
         self.requests_made += 1
@@ -216,6 +255,11 @@ class EnrichingHardcover(FakeHardcover):
     def editions_by_id(self, ids):
         self.requests_made += 1
         return [EDITION_DETAILS[i] for i in ids if i in EDITION_DETAILS]
+
+    def series_by_id(self, ids):
+        self.requests_made += 1
+        self.series_calls.append(list(ids))
+        return [SERIES[i] for i in ids if i in SERIES]
 
 
 class DescribingOpenLibrary(FakeOpenLibrary):

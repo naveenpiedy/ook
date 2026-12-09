@@ -13,8 +13,12 @@ Three sources, in order of trust:
    its fields fill the gaps.
 3. **Open Library**, last, for a cover or description still missing.
 
-Everything is cached: books and editions by id, fallbacks by book. A
-second run fetches only what is new, unless asked to refresh.
+Every series a book belongs to is fetched too, with every book Hardcover
+lists in it, so the series command can say what comes next.
+
+Everything is cached: books, editions and series by id, fallbacks by book.
+A second run fetches only what is new, unless asked to refresh -- except
+series, which grow, and are fetched again once they are a month old.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from dataclasses import asdict, dataclass
 from typing import Protocol
 
 from ook.core import db, progress
-from ook.core.hardcover import BookDetails, EditionDetails, SearchHit
+from ook.core.hardcover import SERIES_BATCH, BookDetails, EditionDetails, SearchHit, SeriesDetails
 from ook.core.openlibrary import Work
 from ook.core.resolve import authors_agree, best_work, main_title, titles_agree
 
@@ -36,6 +40,8 @@ class Hardcover(Protocol):
     def books_by_id(self, ids: list[int]) -> list[BookDetails]: ...
 
     def editions_by_id(self, ids: list[int]) -> list[EditionDetails]: ...
+
+    def series_by_id(self, ids: list[int]) -> list[SeriesDetails]: ...
 
     def search_books(self, text: str, per_page: int = 5) -> list[SearchHit]: ...
 
@@ -54,6 +60,10 @@ class OpenLibrary(Protocol):
 #: small enough that a failure costs little.
 BATCH = 50
 
+#: Days before a series is fetched again: new books are announced and
+#: released, and an unannounced "Untitled" gets its title.
+SERIES_MAX_AGE_DAYS = 30
+
 
 @dataclass(frozen=True, slots=True)
 class Enriched:
@@ -61,6 +71,7 @@ class Enriched:
 
     books_fetched: int
     editions_fetched: int
+    series_fetched: int
     books_checked_for_gaps: int
     gaps_filled_from_hardcover: int
     gaps_filled_from_open_library: int
@@ -87,9 +98,13 @@ def enrich_all(
         hardcover, _wanted("hardcover_edition_id", "hardcover_editions", refresh)
     )
     checked, from_hardcover, from_open_library = _fill_gaps(hardcover, openlibrary, refresh)
+    # After the gaps: a fuller record borrowed for a thin one brings its
+    # series with it.
+    series = _fetch_series(hardcover, _wanted_series(refresh))
     return Enriched(
         books_fetched=books,
         editions_fetched=editions,
+        series_fetched=series,
         books_checked_for_gaps=checked,
         gaps_filled_from_hardcover=from_hardcover,
         gaps_filled_from_open_library=from_open_library,
@@ -187,6 +202,61 @@ def _fetch_editions(hardcover: Hardcover, ids: list[int]) -> int:
                 [batch],
             )
             db.insert_rows("hardcover_editions", rows)
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    return len(ids)
+
+
+def _wanted_series(refresh: bool) -> list[int]:
+    """Series of the library's books never fetched, or fetched over a month ago."""
+    fresh = "" if refresh else (
+        "AND s.series_id NOT IN (SELECT series_id FROM hardcover_series "
+        f"WHERE fetched_at > current_timestamp - INTERVAL {SERIES_MAX_AGE_DAYS} DAY)"
+    )
+    return [
+        row["id"]
+        for row in db.query(
+            f"""
+            SELECT DISTINCT s.series_id AS id
+            FROM hardcover_books b, unnest(b.series) AS t(s)
+            WHERE b.found AND s.series_id IS NOT NULL {fresh}
+            ORDER BY 1
+            """
+        )
+    ]
+
+
+def _fetch_series(hardcover: Hardcover, ids: list[int]) -> int:
+    """Fetch and store series a request's worth at a time, so an interrupted
+    run keeps what it fetched."""
+    batches = [ids[start:start + SERIES_BATCH] for start in range(0, len(ids), SERIES_BATCH)]
+    for batch in progress.track(batches, "Fetching series from Hardcover"):
+        found = {series.series_id: series for series in hardcover.series_by_id(batch)}
+        series_rows = [
+            {"series_id": series.series_id, "found": True, "name": series.name,
+             "books_count": series.books_count, "primary_books_count": series.primary_books_count,
+             "is_completed": series.is_completed}
+            for series in found.values()
+        ]
+        series_rows += [{"series_id": i, "found": False} for i in batch if i not in found]
+        book_rows = [
+            {"series_id": series.series_id, "hardcover_book_id": book.book_id,
+             "position": book.position, "title": book.title,
+             "release_date": _iso_date(book.release_date), "release_year": book.release_year,
+             "users_count": book.users_count, "featured": book.featured,
+             "compilation": book.compilation, "canonical_id": book.canonical_id}
+            for series in found.values()
+            for book in series.books
+        ]
+        conn = db.get_connection()
+        conn.execute("BEGIN TRANSACTION")
+        try:
+            for table in ("hardcover_series", "hardcover_series_books"):
+                conn.execute(f"DELETE FROM {table} WHERE series_id IN (SELECT unnest(?::BIGINT[]))", [batch])
+            db.insert_rows("hardcover_series", series_rows)
+            db.insert_rows("hardcover_series_books", book_rows)
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")

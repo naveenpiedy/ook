@@ -17,9 +17,9 @@ they got wrong.
 
 > **Status: in use, and growing.** Import, matching, merging, metadata and
 > covers, sync from Hardcover, the book card, disagreements and corrections,
-> shelves, the to-read export, reading statistics and the MCP server all
-> work, covered by ~550 tests that never touch the network. Series, picks,
-> taste and recommendations come next.
+> shelves, the to-read export, reading statistics, series and the MCP
+> server all work, covered by ~590 tests that never touch the network.
+> Picks, taste and recommendations come next.
 
 ## Install
 
@@ -89,6 +89,7 @@ $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 
 | `overview` | What the library holds, and how complete its metadata is |
 | `book <title>` | Everything about one book: status, every read and its edition, each site's view, shelves, your impressions, cover |
 | `stats` | Books, re-reads, DNFs, pages, formats, ratings and pace, by year or month |
+| `series` | Series you are partway through and the next book of each; `--name` for one in full |
 | `disagreements` | Where the sites disagree on status, rating, edition or dates, and what the library chose |
 | `correct`, `corrections` | Fix a status, rating or edition in ook; it survives re-imports and syncs |
 | `to-read-export` | Files each site can import, so all three to-read lists match the library's |
@@ -151,9 +152,25 @@ have at all, since importing a book a site already has can add it twice.
 It lists the books with no ISBN, worth checking after the import, and any
 to-read book a site has under another status, to change there by hand. A
 book with neither an author nor an ISBN -- usually a duplicate record -- is
-left out and listed, since no site could match it. A
-site whose export was never imported gets no file. Export and import again
-afterwards, and a second run should find nothing left to add.
+left out and listed, since no site could match it. A site whose export was
+never imported gets no file. Export and import again afterwards, and a
+second run should find nothing left to add.
+
+## Series
+
+`ook series` lists the series you are partway through: how many of its
+books you have read, how many are out, the next one, and the next one still
+to come. `ook series --name discworld` shows one series in full, with your
+status for each book. `enrich` fetches each series' books from Hardcover,
+and fetches them again once a month, as series grow.
+
+Hardcover lists everything it holds in a series -- translations, duplicate
+records, omnibuses, short stories between the novels -- so ook reads the
+list: a series' books are the ones numbered 1, 2, 3, one per number, the
+record most Hardcover readers have (or your own, if you have one there).
+The next book is the first one out that you have not read, started or
+given up on, so a gap earlier in a series comes before the latest. A book
+with no release date or year, like an unannounced "Untitled", is upcoming.
 
 ## The library
 
@@ -187,7 +204,7 @@ It runs until you stop it with Ctrl+C, and holds the library while it runs.
 `ook-mcp` serves your library to any [MCP](https://modelcontextprotocol.io/)
 client, so you can ask about your reading in plain language. It lists
 `describe_schema`, `query`, `overview`, `sync`, `correct` and
-`to_read_export`; `book`, `stats`,
+`to_read_export`; `book`, `stats`, `series`,
 `disagreements` and `corrections` are found through its tool search. It also
 offers prompts for a year in review, what to read next, a taste profile, an
 author deep dive and catching up with Hardcover.

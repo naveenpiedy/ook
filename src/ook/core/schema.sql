@@ -341,6 +341,35 @@ CREATE TABLE IF NOT EXISTS metadata_fallbacks (
     checked_at              TIMESTAMP NOT NULL DEFAULT current_timestamp
 );
 
+-- Every series a library book belongs to, with every book Hardcover lists
+-- in it: duplicates, translations and short stories included, as Hardcover
+-- lists them. Which entry is the series' book at each position is decided
+-- when it is read (by the series command), so the rule can change without
+-- fetching again. Refetched by enrich after SERIES_MAX_AGE_DAYS, since
+-- series grow.
+CREATE TABLE IF NOT EXISTS hardcover_series (
+    series_id           BIGINT PRIMARY KEY,
+    found               BOOLEAN NOT NULL,
+    name                VARCHAR,
+    books_count         INTEGER,
+    primary_books_count INTEGER,
+    is_completed        BOOLEAN,
+    fetched_at          TIMESTAMP NOT NULL DEFAULT current_timestamp
+);
+
+CREATE TABLE IF NOT EXISTS hardcover_series_books (
+    series_id         BIGINT NOT NULL,
+    hardcover_book_id BIGINT NOT NULL,
+    position          DOUBLE,
+    title             VARCHAR,
+    release_date      DATE,
+    release_year      INTEGER,
+    users_count       INTEGER NOT NULL,
+    featured          BOOLEAN NOT NULL,
+    compilation       BOOLEAN NOT NULL,
+    canonical_id      BIGINT
+);
+
 -- ============================================================ corrections
 --
 -- Fixes the user has made in ook to what the sites say: a book's status or
@@ -709,6 +738,27 @@ COMMENT ON COLUMN metadata_fallbacks.openlibrary_work_id IS 'The Open Library wo
 COMMENT ON COLUMN metadata_fallbacks.openlibrary_cover_url IS 'Open Library''s cover image URL.';
 COMMENT ON COLUMN metadata_fallbacks.openlibrary_description IS 'Open Library''s description.';
 COMMENT ON COLUMN metadata_fallbacks.checked_at IS 'When the fallbacks were looked for.';
+
+COMMENT ON TABLE hardcover_series IS 'Internal: each series a library book belongs to, as Hardcover describes it, cached by id and refetched by enrich once a month. Its books are in hardcover_series_books.';
+COMMENT ON COLUMN hardcover_series.series_id IS 'Hardcover series id; book_series.hardcover_series_id.';
+COMMENT ON COLUMN hardcover_series.found IS 'False if Hardcover no longer has this id.';
+COMMENT ON COLUMN hardcover_series.name IS 'The series'' name.';
+COMMENT ON COLUMN hardcover_series.books_count IS 'Books Hardcover counts in the series, novellas and short stories included.';
+COMMENT ON COLUMN hardcover_series.primary_books_count IS 'Of those, the main books: the ones at whole-number positions.';
+COMMENT ON COLUMN hardcover_series.is_completed IS 'True if Hardcover says the series is finished; NULL if it does not say.';
+COMMENT ON COLUMN hardcover_series.fetched_at IS 'When it was fetched.';
+
+COMMENT ON TABLE hardcover_series_books IS 'Internal: every book Hardcover lists in each series in hardcover_series, as it lists them: several records may share a position (translations, duplicates), and positions such as 1.5 are novellas or short stories. The series command picks one book per whole-number position.';
+COMMENT ON COLUMN hardcover_series_books.series_id IS 'The series; hardcover_series.series_id.';
+COMMENT ON COLUMN hardcover_series_books.hardcover_book_id IS 'The Hardcover book listed; may be a duplicate record of a library book.';
+COMMENT ON COLUMN hardcover_series_books.position IS 'Its place in the series; NULL if unnumbered. Whole numbers are the main books.';
+COMMENT ON COLUMN hardcover_series_books.title IS 'Its title on Hardcover.';
+COMMENT ON COLUMN hardcover_series_books.release_date IS 'When it was or will be published; NULL if unknown, as for an unannounced book.';
+COMMENT ON COLUMN hardcover_series_books.release_year IS 'Its year of publication, when the date is not known.';
+COMMENT ON COLUMN hardcover_series_books.users_count IS 'Hardcover users with it in their library: the real book at a position has by far the most.';
+COMMENT ON COLUMN hardcover_series_books.featured IS 'True if this is the series Hardcover shows the book under.';
+COMMENT ON COLUMN hardcover_series_books.compilation IS 'True for an omnibus or box set of other books in the series.';
+COMMENT ON COLUMN hardcover_series_books.canonical_id IS 'For a duplicate record, the Hardcover book it duplicates; NULL for a canonical record.';
 
 COMMENT ON TABLE books IS 'Your library: one row per book (the work, across editions and sites), merged from Goodreads, StoryGraph and Hardcover, with Hardcover''s metadata. Each read is in reads; the edition read is in editions; people in book_contributors; series in book_series. Rebuilt by merge.';
 COMMENT ON COLUMN books.book_id IS 'Primary key: the Hardcover book id, or a negative id for a book Hardcover does not have. Joins to reads, editions, book_contributors and book_series.';

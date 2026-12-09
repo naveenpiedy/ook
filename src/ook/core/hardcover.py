@@ -209,6 +209,16 @@ class HardcoverClient:
             found.extend(_book_details(row) for row in data.get("books") or [])
         return found
 
+    def series_by_id(self, ids: list[int]) -> list[SeriesDetails]:
+        """Every book Hardcover lists in these series. An id it does not
+        have is absent."""
+        found: list[SeriesDetails] = []
+        wanted = sorted(set(ids))
+        for start in range(0, len(wanted), SERIES_BATCH):
+            data = self.query(_SERIES, {"ids": wanted[start:start + SERIES_BATCH]})
+            found.extend(_series_details(row) for row in data.get("series") or [])
+        return found
+
     def editions_by_id(self, ids: list[int]) -> list[EditionDetails]:
         """Metadata for these editions. An id Hardcover does not have is absent."""
         found: list[EditionDetails] = []
@@ -222,6 +232,11 @@ class HardcoverClient:
 #: Books or editions per metadata query. Their descriptions and tag lists
 #: make each one far larger than an ISBN lookup.
 DETAILS_BATCH = 50
+
+#: Series per query. A long-running series lists every duplicate and
+#: translation Hardcover holds -- Hercule Poirot has over 400 entries -- so
+#: a few series make a request as large as fifty books.
+SERIES_BATCH = 5
 
 #: Most tags kept per kind (genre, mood, ...). Hardcover lists them most
 #: used first, and the long tail is mostly noise.
@@ -244,6 +259,38 @@ class SeriesEntry:
     series_id: int | None
     name: str
     position: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesBook:
+    """One book Hardcover lists in a series, as it lists it.
+
+    Hardcover lists every record it holds: translations, duplicates,
+    omnibuses and short stories between the novels, often several at one
+    position. Deciding which is the series' book is left to the reader.
+    """
+
+    book_id: int
+    position: float | None
+    title: str
+    release_date: str | None
+    release_year: int | None
+    users_count: int
+    featured: bool
+    compilation: bool
+    canonical_id: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesDetails:
+    """A series, and every book Hardcover lists in it."""
+
+    series_id: int
+    name: str
+    books_count: int | None
+    primary_books_count: int | None
+    is_completed: bool | None
+    books: list[SeriesBook]
 
 
 @dataclass(frozen=True, slots=True)
@@ -304,6 +351,18 @@ query ($ids: [Int!]) {
     cached_tags
     book_series { position series { id name } }
     contributions { contribution author { id name } }
+  }
+}
+"""
+
+_SERIES = """
+query ($ids: [Int!]) {
+  series(where: {id: {_in: $ids}}) {
+    id name books_count primary_books_count is_completed
+    book_series(order_by: {position: asc}) {
+      position featured compilation
+      book { id title release_date release_year users_count compilation canonical_id }
+    }
   }
 }
 """
@@ -388,6 +447,35 @@ def _book_details(row: dict[str, Any]) -> BookDetails:
         series=series,
         contributors=contributors,
         **_tags(row.get("cached_tags")),
+    )
+
+
+def _series_details(row: dict[str, Any]) -> SeriesDetails:
+    books = []
+    for entry in row.get("book_series") or []:
+        book = entry.get("book") or {}
+        if book.get("id") is None:
+            continue
+        position = entry.get("position")
+        books.append(SeriesBook(
+            book_id=int(book["id"]),
+            position=float(position) if position is not None else None,
+            title=_text(book.get("title")) or "",
+            release_date=_text(book.get("release_date")),
+            release_year=book.get("release_year"),
+            users_count=int(book.get("users_count") or 0),
+            featured=bool(entry.get("featured")),
+            # Either the entry or the book can say so.
+            compilation=bool(entry.get("compilation") or book.get("compilation")),
+            canonical_id=book.get("canonical_id"),
+        ))
+    return SeriesDetails(
+        series_id=int(row["id"]),
+        name=_text(row.get("name")) or "",
+        books_count=row.get("books_count"),
+        primary_books_count=row.get("primary_books_count"),
+        is_completed=row.get("is_completed"),
+        books=books,
     )
 
 

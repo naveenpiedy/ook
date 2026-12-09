@@ -257,6 +257,9 @@ class EnrichResult(Result):
     """Books whose metadata was fetched from Hardcover this run."""
     editions_fetched: int
     """Editions whose metadata was fetched this run."""
+    series_fetched: int
+    """Series whose books were fetched this run: new ones, and any fetched
+    over a month ago."""
     books_checked_for_gaps: int
     """Books whose Hardcover record lacked a cover, credits or description,
     and were looked up elsewhere."""
@@ -277,8 +280,9 @@ def enrich(refresh: bool = False, open_library: bool = True) -> EnrichResult:
     """Fetch metadata for your books: description, cover, genres, series, credits.
 
     From Hardcover: description, release date, pages, community rating,
-    genres, moods and content warnings, every series with its position,
-    everyone credited with their role, and covers for books and editions.
+    genres, moods and content warnings, every series with its position and
+    the series' other books, everyone credited with their role, and covers
+    for books and editions.
     Where your Hardcover record of a book is a thin duplicate, a fuller
     record of the same book fills the gaps; Open Library fills any cover or
     description still missing. Answers are kept, so a second run fetches
@@ -314,6 +318,7 @@ def enrich(refresh: bool = False, open_library: bool = True) -> EnrichResult:
     return EnrichResult(
         books_fetched=done.books_fetched,
         editions_fetched=done.editions_fetched,
+        series_fetched=done.series_fetched,
         books_checked_for_gaps=done.books_checked_for_gaps,
         gaps_filled_from_hardcover=done.gaps_filled_from_hardcover,
         gaps_filled_from_open_library=done.gaps_filled_from_open_library,
