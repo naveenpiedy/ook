@@ -119,6 +119,20 @@ actions plus `astral-sh/setup-uv`: a workflow needing another action needs
 it allowed in the repository's Actions settings first. The default workflow
 token is read-only.
 
+## On Naveen's machine
+
+- The CLI is a uv tool, editable from this checkout (like `summer`):
+  `uv tool install --editable . --with "fastmcp>=4.1.2,<5"`, so `ook` works
+  in any folder and code changes apply at once. Run from elsewhere it uses
+  this checkout's `data/` and `.env`.
+- Claude Desktop (and its Code tab) gets ook as a **desktop extension**, as
+  Summer is, by Naveen's choice (2026-12-09) -- not as a local server entry
+  in `claude_desktop_config.json`. The extension holds a copy of the code
+  from when it was built, so after changing anything the MCP server uses,
+  rebuild with `uv run python scripts/build_mcpb.py` and reinstall
+  `dist/ook-<version>.mcpb` from Settings > Extensions. Its settings carry
+  the library path, token and priorities, and must match `.env`.
+
 ## Style
 
 As Project Summer: docstrings and comments explain *why*, in full sentences,
@@ -177,11 +191,12 @@ Work goes step by step: plan agreed first, pause after each step.
    both sync and import. Goodreads and StoryGraph have no API: re-export.
    Offered over MCP (the only write tool), with the `catch_up` prompt.
 6. **Done (2026-12-09): MCP server** (`ook-mcp`), prompts and the `.mcpb`
-   packaging, copied from Project Summer. Offers only describe_schema,
-   overview and query so far; the pipeline (ingest, resolve, enrich, merge)
-   is deliberately not offered. The extension cannot see `.env`, so the
-   manifest passes the library path (required), the token and both
-   priorities.
+   packaging, copied from Project Summer. Lists describe_schema, overview,
+   query and the write tools (sync, correct); other read tools (book,
+   disagreements, corrections) are found through search. The pipeline
+   (ingest, resolve, enrich, merge) is deliberately not offered. The
+   extension cannot see `.env`, so the manifest passes the library path
+   (required), the token and both priorities.
 7. Plugins: not ported by default; Naveen does not want Summer's set copied
    for its own sake. Brainstormed 2026-12-09, in order of usefulness: book
    card, disagreements + corrections (Hogfather's edition is wrong on all
