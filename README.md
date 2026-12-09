@@ -1,3 +1,5 @@
+![ook: your books, your library.](docs/images/banner.jpg)
+
 # ook
 
 [![tests](https://github.com/naveenpiedy/ook/actions/workflows/tests.yml/badge.svg)](https://github.com/naveenpiedy/ook/actions/workflows/tests.yml)

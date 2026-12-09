@@ -1,0 +1,98 @@
+<!doctype html>
+<!--
+  Source of docs/images/banner.jpg: the illustration (banner-art.jpg) with the
+  title, tagline and query card laid over it, so the words stay crisp and can
+  change without redrawing the picture. To redraw, from this folder:
+
+    msedge --headless=new --hide-scrollbars --force-device-scale-factor=2
+           --window-size=1600,898 --screenshot=banner-2x.png banner.html
+
+  then shrink banner-2x.png to 1600 x 898 and save it as banner.jpg.
+  The query's results are made up: nothing from a real library goes here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ook banner</title>
+<style>
+  :root {
+    --green: #2f5a45;
+    --ink: #3b3a36;
+    --card: #2b2f2c;
+    --terracotta: #e8906b;
+    --mustard: #e9c46a;
+    --sage: #a9c9a4;
+    --blue: #9cc0dc;
+    --cream: #f2ede1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 898px; overflow: hidden; }
+  body {
+    position: relative;
+    background: #f1f0ec url("banner-art.jpg") no-repeat 0 0 / 1600px 898px;
+  }
+
+  .words { position: absolute; left: 92px; top: 92px; }
+  .title {
+    font-family: "Georgia", "Book Antiqua", "Palatino Linotype", serif;
+    font-weight: 700;
+    font-size: 230px;
+    line-height: 0.85;
+    letter-spacing: -0.02em;
+    color: var(--green);
+  }
+  .rule {
+    width: 260px; height: 6px; margin: 26px 0 22px 6px;
+    background: var(--terracotta); border-radius: 3px; opacity: 0.85;
+  }
+  .tagline {
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    font-size: 40px;
+    font-weight: 500;
+    color: var(--ink);
+    margin-left: 6px;
+  }
+
+  .card {
+    position: absolute; left: 812px; top: 56px; width: 500px;
+    background: var(--card); color: var(--cream);
+    border-radius: 16px; padding: 20px 28px 24px;
+    transform: rotate(2.5deg);
+    box-shadow: 8px 10px 0 rgba(59, 58, 54, 0.16);
+    font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+    font-size: 21px; line-height: 1.5;
+  }
+  .dots { display: flex; gap: 8px; margin-bottom: 14px; }
+  .dots span { width: 12px; height: 12px; border-radius: 50%; }
+  .prompt { color: #9a9d97; margin-bottom: 6px; }
+  .kw { color: var(--terracotta); }
+  .fn { color: var(--mustard); }
+  .out { margin-top: 14px; }
+  .out div { display: flex; gap: 40px; }
+  .out .name { width: 110px; }
+  .a { color: var(--sage); }
+  .b { color: var(--blue); }
+</style>
+</head>
+<body>
+  <div class="words">
+    <div class="title">ook</div>
+    <div class="rule"></div>
+    <div class="tagline">Your books, your library.</div>
+  </div>
+
+  <div class="card">
+    <div class="dots">
+      <span style="background:#e8906b"></span><span style="background:#e9c46a"></span><span style="background:#a9c9a4"></span>
+    </div>
+    <div class="prompt">$ ook query</div>
+    <div><span class="kw">SELECT</span> shelf, <span class="fn">count</span>(*) <span class="kw">AS</span> books</div>
+    <div><span class="kw">FROM</span> book_shelves</div>
+    <div><span class="kw">GROUP BY</span> 1 <span class="kw">ORDER BY</span> 2 <span class="kw">DESC</span>;</div>
+    <div class="out">
+      <div class="a"><span class="name">Fantasy</span><span>41</span></div>
+      <div class="b"><span class="name">Mystery</span><span>18</span></div>
+    </div>
+  </div>
+</body>
+</html>

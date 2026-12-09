@@ -26,3 +26,6 @@ dist/
 
 # Built Claude Desktop extensions
 *.mcpb
+
+# The full-size banner illustration; banner-art.jpg is the copy in use
+docs/images/banner-art-original.png

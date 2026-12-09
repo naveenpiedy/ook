@@ -43,6 +43,7 @@ real library without asking.
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
 | `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`; a test checks they match |
+| `docs/images/banner.html` | The README banner: Naveen's illustration (`banner-art.jpg`, made with MiniMax H3) with the title and query card laid over it; how to redraw is in the file |
 
 ## Rules the code depends on
 
