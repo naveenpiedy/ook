@@ -37,6 +37,7 @@ real library without asking.
 | `src/ook/core/resolve.py` | Placing staged rows on Hardcover books; title/author matching |
 | `src/ook/core/enrich.py` | Book and edition metadata, with fallbacks for thin records |
 | `src/ook/core/merge.py` | The merge rules, and rebuilding the library tables |
+| `src/ook/core/sync.py` | Fetching the Hardcover library through the API |
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
 | `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`; a test checks they match |
@@ -164,8 +165,14 @@ Work goes step by step: plan agreed first, pause after each step.
    unannounced Percy Jackson #8, an authorless Norse Mythology duplicate in
    the Hardcover library, and a Subtle Art gift-edition record.
 4. Merged into step 3.
-5. **Sync** through the Hardcover API (re-reads need it; the export holds one
-   read per book).
+5. **Done (2026-12-09): sync.** `ook sync` fetches the whole Hardcover
+   library through the API (3 requests for ~100 books) and replaces the
+   Hardcover staging rows, then resolves anything new, enriches new books
+   and merges. Every read goes to `staging_hardcover_reads` with its own
+   edition; the merge prefers those to the export's single dates. Importing
+   a Hardcover export empties that table. Status 6, Ignored, is left out of
+   both sync and import. Goodreads and StoryGraph have no API: re-export.
+   Offered over MCP (the only write tool), with the `catch_up` prompt.
 6. **Done (2026-12-09): MCP server** (`ook-mcp`), prompts and the `.mcpb`
    packaging, copied from Project Summer. Offers only describe_schema,
    overview and query so far; the pipeline (ingest, resolve, enrich, merge)

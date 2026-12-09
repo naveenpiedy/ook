@@ -10,6 +10,7 @@ from ook.core import ingest as ingesting
 from ook.core import merge as merging
 from ook.core.merge import MergeResult, library_summary
 from ook.core import resolve as resolving
+from ook.core import sync as syncing
 from ook.core.errors import EmptyDatabaseError
 from ook.core.hardcover import HardcoverClient
 from ook.core.ingest import ExportFormatError, Source
@@ -318,5 +319,71 @@ def enrich(refresh: bool = False, open_library: bool = True) -> EnrichResult:
         gaps_filled_from_open_library=done.gaps_filled_from_open_library,
         hardcover_requests=done.hardcover_requests,
         open_library_requests=done.open_library_requests,
+        library=library_summary(),
+    )
+
+
+class SyncChange(Result):
+    """One thing that changed on Hardcover since the last import or sync."""
+
+    title: str
+    """The book."""
+    change: str
+    """What changed: added, removed, a new status or rating, a new finish."""
+
+
+class SyncResult(Result):
+    """What a sync brought in."""
+
+    books: int
+    """Books in your Hardcover library now, ignored ones left out."""
+    reads: int
+    """Reads Hardcover records for them, re-reads included."""
+    added: int
+    """Books new since the last Hardcover import or sync."""
+    removed: int
+    """Books no longer in your Hardcover library."""
+    changed: int
+    """Books whose status, rating or finish date changed."""
+    changes: list[SyncChange]
+    """What changed, up to 50 books."""
+    hardcover_requests: int
+    """Requests made to Hardcover, retries included."""
+    library: MergeResult
+    """The merged library afterwards."""
+
+
+@plugin(category="library", access="write", mcp=True, idempotent=True, open_world=True)
+def sync(open_library: bool = True) -> SyncResult:
+    """Bring in what changed on Hardcover since your last import or sync.
+
+    Fetches your whole Hardcover library -- statuses, ratings, reviews,
+    lists, and every read with the edition read, re-reads included -- and
+    replaces what the Hardcover export gave. Then places any new book,
+    fetches its metadata, and merges. Goodreads and StoryGraph have no API:
+    for those, export again and run ingest. Needs HARDCOVER_API_TOKEN.
+
+    Args:
+        open_library: Use Open Library for books Hardcover cannot place or
+            describe.
+
+    Returns:
+        What changed on Hardcover, and the merged library afterwards.
+
+    Raises:
+        MissingTokenError: If no Hardcover token is configured.
+        HardcoverError: If Hardcover rejects the token or reports an error.
+        ServiceUnavailableError: If Hardcover keeps failing; nothing is
+            replaced until the whole library has been fetched.
+    """
+    done = syncing.sync_all(HardcoverClient(), OpenLibraryClient() if open_library else None)
+    return SyncResult(
+        books=done.books,
+        reads=done.reads,
+        added=done.added,
+        removed=done.removed,
+        changed=done.changed,
+        changes=[SyncChange(title=c.title, change=c.change) for c in done.changes],
+        hardcover_requests=done.hardcover_requests,
         library=library_summary(),
     )

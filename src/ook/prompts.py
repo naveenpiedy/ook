@@ -102,10 +102,25 @@ def author_deep_dive(name: str) -> str:
     )
 
 
+def catch_up() -> str:
+    """Bring in what changed on Hardcover, and say what it means."""
+    return (
+        "Catch my library up with Hardcover, then tell me what changed.\n\n"
+        "Run sync first. Then, for whatever it brought in: what I finished or "
+        "gave up on, how I rated it against my usual, whether it fits what I "
+        "have been reading lately or is a departure, and anything it moves "
+        "along -- a series I am partway through, an author I keep coming back "
+        "to, a book that sat on my to-read list a long time.\n\n"
+        "If sync found nothing new, say so plainly and tell me what I last "
+        "finished instead. " + _HOUSE_STYLE
+    )
+
+
 #: Every prompt the server offers, in the order a client should show them.
 PROMPTS: tuple[Callable[..., str], ...] = (
     year_in_review,
     what_should_i_read_next,
     taste_profile,
     author_deep_dive,
+    catch_up,
 )

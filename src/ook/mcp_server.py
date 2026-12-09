@@ -100,7 +100,8 @@ def instructions(output_dir: Path) -> str:
         "fits over writing the SQL yourself.\n\n"
         "overview says whether the library is imported and merged yet, and how "
         "complete its metadata is. Tools not marked read-only change "
-        f"something; any file a tool writes goes under {output_dir}."
+        "something: sync fetches the user's Hardcover library and merges it, "
+        f"and any file a tool writes goes under {output_dir}."
     )
 
 

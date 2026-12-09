@@ -4,10 +4,10 @@ Query, analyse and explore your reading from Goodreads, StoryGraph and
 Hardcover -- from a CLI now, and from an LLM agent over MCP later. Named after
 the Librarian of Unseen University.
 
-> **Status: step 3 of the build.** Importing all three sites, working out
+> **Status: steps 1-6 of the build.** Importing all three sites, working out
 > which book each row is, merging them into one library of books, reads and
-> editions, and fetching metadata and covers all work. Syncing and the
-> analyses come next.
+> editions, fetching metadata and covers, syncing from Hardcover and the MCP
+> server all work. Book-specific analyses and recommendations come next.
 
 ## Install
 
@@ -65,6 +65,11 @@ which site's rating to use, and `OOK_SOURCE_PRIORITY` for which site's
 edition to trust when no two sites agree. After changing either, run
 `ook merge`.
 
+To keep it current, `ook sync` brings in what changed on Hardcover -- new
+books, statuses, ratings, and every read with the edition read, re-reads
+included -- without exporting again. Goodreads and StoryGraph have no API:
+for those, export again and run `ook ingest`.
+
 Then ask it things:
 
 ```console
@@ -85,8 +90,9 @@ It runs until you stop it with Ctrl+C, and holds the library while it runs.
 
 `ook-mcp` serves your library to any [MCP](https://modelcontextprotocol.io/)
 client, so you can ask about your reading in plain language. It offers
-`describe_schema`, `query` and `overview`, plus prompts for a year in review,
-what to read next, a taste profile and an author deep dive.
+`describe_schema`, `query`, `overview` and `sync`, plus prompts for a year
+in review, what to read next, a taste profile, an author deep dive and
+catching up with Hardcover.
 
 ```bash
 uv sync --extra mcp

@@ -6,8 +6,9 @@ masking -- without a subprocess. One test starts `ook-mcp` for real over
 stdio, because that is the only way to catch anything written to stdout,
 which would corrupt the protocol stream.
 
-ook has no write tool or search-only tool of its own yet, so the rules for
-those are checked with throwaway plugins registered for one test.
+ook has no search-only tool of its own yet, and one write tool, sync, which
+needs the network; so those rules are checked with throwaway plugins
+registered for one test.
 """
 
 from __future__ import annotations
@@ -136,14 +137,14 @@ def with_extras():
 # ------------------------------------------------------------ what is offered
 
 #: Every built-in plugin a client can call.
-EXPOSED = ["describe_schema", "overview", "query"]
+EXPOSED = ["describe_schema", "overview", "query", "sync"]
 
 #: What the tool list shows: the core read tools, every write tool, and the
 #: pair that finds and runs the rest.
-LISTED = ["describe_schema", "overview", "query", "search_tools", "call_tool"]
+LISTED = ["describe_schema", "overview", "query", "sync", "search_tools", "call_tool"]
 
 
-def test_the_listing_holds_the_core_tools_and_search(library, output_dir):
+def test_the_listing_holds_the_core_and_write_tools_and_search(library, output_dir):
     async def listed():
         async with Client(serve(library, output_dir)) as client:
             return [tool.name for tool in await client.list_tools()]
@@ -413,6 +414,7 @@ OFFERED_PROMPTS = [
     "what_should_i_read_next",
     "taste_profile",
     "author_deep_dive",
+    "catch_up",
 ]
 
 
@@ -452,3 +454,17 @@ def test_an_optional_argument_can_be_left_out(library, output_dir):
 
     assert "something short" not in run(rendered({"mood": "cosy"}))
     assert "something short" in run(rendered({"mood": "anything", "length": "short"}))
+
+
+def test_read_only_mode_leaves_out_sync_and_the_prompt_that_needs_it(library, output_dir):
+    server = serve(library, output_dir, read_only=True)
+    assert "sync" not in run(_tools(server))
+    offered = run(_prompts(server))
+    assert "catch_up" not in offered and "taste_profile" in offered
+
+
+def test_sync_is_annotated_as_reaching_out_but_not_destroying(library, output_dir):
+    sync = run(_tools(serve(library, output_dir)))["sync"].annotations
+    assert (sync.read_only_hint, sync.destructive_hint, sync.idempotent_hint, sync.open_world_hint) == (
+        False, False, True, True,
+    )

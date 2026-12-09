@@ -179,6 +179,27 @@ class HardcoverClient:
             )
         return hits
 
+    def me(self) -> tuple[int, str]:
+        rows = self.query(_ME).get("me") or []
+        if not rows:
+            raise HardcoverError("Hardcover did not say whose token this is.")
+        return int(rows[0]["id"]), rows[0].get("username") or ""
+
+    def user_library(self, user_id: int) -> list[dict[str, Any]]:
+        """Every book in a user's Hardcover library, with every read, as Hardcover gives them."""
+        books: list[dict[str, Any]] = []
+        offset = 0
+        while True:
+            page = self.query(_LIBRARY, {"user": user_id, "limit": LIBRARY_PAGE, "offset": offset}).get("user_books") or []
+            books.extend(page)
+            if len(page) < LIBRARY_PAGE:
+                return books
+            offset += LIBRARY_PAGE
+
+    def user_lists(self, user_id: int) -> list[dict[str, Any]]:
+        """A user's lists, with the books on each."""
+        return self.query(_LISTS, {"user": user_id}).get("lists") or []
+
     def books_by_id(self, ids: list[int]) -> list[BookDetails]:
         """Metadata for these books. An id Hardcover does not have is absent."""
         found: list[BookDetails] = []
@@ -391,3 +412,35 @@ def _edition_details(row: dict[str, Any]) -> EditionDetails:
         country=_text((row.get("country") or {}).get("name")),
         cover_url=_text((row.get("image") or {}).get("url")),
     )
+
+
+#: Books per page when reading a user's library. Hardcover caps a page;
+#: a hundred keeps each request small.
+LIBRARY_PAGE = 100
+
+_ME = "query { me { id username } }"
+
+_LIBRARY = """
+query ($user: Int!, $limit: Int!, $offset: Int!) {
+  user_books(where: {user_id: {_eq: $user}}, order_by: {id: asc}, limit: $limit, offset: $offset) {
+    id book_id edition_id status_id rating review_raw review_has_spoilers private_notes
+    owned date_added first_started_reading_date last_read_date reviewed_at
+    book { title contributions { contribution author { name } } book_series { position series { name } } }
+    edition {
+      isbn_13 isbn_10 asin pages audio_seconds edition_format release_date
+      reading_format { format } language { code2 } publisher { name }
+    }
+    user_book_reads(order_by: {id: asc}) {
+      id started_at finished_at paused_at edition_id progress progress_pages
+    }
+  }
+}
+"""
+
+_LISTS = """
+query ($user: Int!) {
+  lists(where: {user_id: {_eq: $user}}, order_by: {id: asc}) {
+    id name ranked list_books { book_id position }
+  }
+}
+"""

@@ -253,7 +253,13 @@ def _site_rows() -> dict[int, list[_SiteRow]]:
                b.title, b.authors, b.series, b.series_position, b.status, b.my_rating,
                b.review, b.date_added, b.date_started, b.date_finished, b.owned,
                g.read_count AS goodreads_read_count,
-               s.reads AS storygraph_reads, s.read_count AS storygraph_read_count
+               s.reads AS storygraph_reads, s.read_count AS storygraph_read_count,
+               (SELECT list({'started': r.started, 'finished': r.finished,
+                             'edition': r.hardcover_edition_id}
+                            ORDER BY coalesce(r.finished, r.started), r.read_id)
+                FROM staging_hardcover_reads r
+                WHERE i.source = 'hardcover' AND r.hardcover_book_id = i.hardcover_book_id
+               ) AS hardcover_reads
         FROM book_identity i
         JOIN staged_books b USING (source, row_number)
         LEFT JOIN staging_goodreads g ON i.source = 'goodreads' AND g.row_number = i.row_number
@@ -299,6 +305,18 @@ def _site_row(row: dict[str, Any]) -> _SiteRow:
         if status == "reading" and not dated:
             claimed = 0
         undated = claimed - len(dated)
+    elif row["hardcover_reads"]:
+        # Synced from Hardcover's API: every read, each with its own edition.
+        api_reads = row["hardcover_reads"]
+        for number, read in enumerate(api_reads, start=1):
+            if read["finished"]:
+                dated.append(ReadEvent(source, read["finished"], read["started"], edition=read["edition"]))
+            elif number == len(api_reads) and status in ("reading", "paused"):
+                in_progress = ReadEvent(source, None, read["started"], status, edition=read["edition"])
+            elif finished_like:
+                undated += 1
+        if finished_like and not dated and not undated:
+            undated = 1
     else:
         if row["date_finished"]:
             dated.append(ReadEvent(source, row["date_finished"], row["date_started"]))
@@ -311,9 +329,12 @@ def _site_row(row: dict[str, Any]) -> _SiteRow:
     # The row's status describes its latest read: a dnf ends the last one.
     if dated and status == "dnf":
         dated[-1].status = "dnf"
+    # A read names its own edition when the site says which; otherwise it is
+    # the edition the row is shelved as.
     for event in dated:
-        event.edition = row["hardcover_edition_id"]
-    if in_progress is not None:
+        if event.edition is None:
+            event.edition = row["hardcover_edition_id"]
+    if in_progress is not None and in_progress.edition is None:
         in_progress.edition = row["hardcover_edition_id"]
 
     return _SiteRow(

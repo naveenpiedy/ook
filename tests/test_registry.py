@@ -397,4 +397,5 @@ def test_exactly_these_builtins_are_offered_over_mcp():
         "describe_schema": "read",
         "overview": "read",
         "query": "read",
+        "sync": "write",
     }

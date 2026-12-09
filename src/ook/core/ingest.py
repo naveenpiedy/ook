@@ -90,6 +90,8 @@ def ingest_file(path: str | Path) -> Ingested:
                 f"edited by hand, or the {_SITE_NAMES[source]} export format "
                 f"may have changed."
             ) from None
+        if row is None:
+            continue  # a row the site keeps but that is not part of the library
         rows.append({"row_number": number, **row})
 
     digest = hashlib.sha256(raw).hexdigest()
@@ -179,6 +181,9 @@ def _store(source: Source, table: str, file_name: str, digest: str, rows: list[R
     conn.execute("BEGIN TRANSACTION")
     try:
         conn.execute(f"DELETE FROM {table}")
+        if source == "hardcover":
+            # The export replaces whatever sync last fetched, reads included.
+            conn.execute("DELETE FROM staging_hardcover_reads")
         db.insert_rows(table, rows)
         conn.execute(
             """
@@ -504,8 +509,13 @@ _HARDCOVER_STATUS = {
     "did not finish": "dnf",
 }
 
+#: Books you told Hardcover to stop suggesting. Not part of your library.
+_HARDCOVER_IGNORED = "ignored"
 
-def parse_hardcover(record: dict[str, str]) -> Row:
+
+def parse_hardcover(record: dict[str, str]) -> Row | None:
+    if (text(record.get("Status")) or "").lower() == _HARDCOVER_IGNORED:
+        return None
     credited = people(record.get("Author"), default_role="Author")
     series, position = split_series(record.get("Series"))
     review_date = parse_date(record.get("Review Date"))
@@ -562,7 +572,7 @@ class _Spec:
     signature: frozenset[str]
     #: Columns the parser cannot do without. Others are read if present.
     required: tuple[str, ...]
-    parse: Callable[[dict[str, str]], Row]
+    parse: Callable[[dict[str, str]], Row | None]
 
 
 _SPECS: dict[Source, _Spec] = {

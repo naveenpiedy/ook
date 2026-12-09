@@ -46,6 +46,7 @@ INTERNAL_RELATIONS = frozenset(
         "staging_goodreads",
         "staging_storygraph",
         "staging_hardcover",
+        "staging_hardcover_reads",
         "imports",
         "isbn_lookups",
         "title_lookups",

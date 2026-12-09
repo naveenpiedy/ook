@@ -147,6 +147,22 @@ CREATE TABLE IF NOT EXISTS staging_hardcover (
     private_notes        VARCHAR
 );
 
+-- Every read Hardcover's API records, one row each, written by sync. The
+-- export holds only one read per book; when this table has reads for a
+-- book, the merge uses them instead of the export's single pair of dates.
+-- An import of a Hardcover export empties it, since the export replaces
+-- what sync fetched.
+CREATE TABLE IF NOT EXISTS staging_hardcover_reads (
+    read_id              BIGINT PRIMARY KEY,
+    hardcover_book_id    BIGINT NOT NULL,
+    hardcover_edition_id BIGINT,
+    started              DATE,
+    finished             DATE,
+    paused               DATE,
+    progress             DOUBLE,
+    progress_pages       INTEGER
+);
+
 -- The three side by side, on the columns they share.
 CREATE OR REPLACE VIEW staged_books AS
 SELECT 'goodreads' AS source, row_number, title, authors, series, series_position,
@@ -735,3 +751,13 @@ COMMENT ON COLUMN book_series.book_id IS 'The book. Joins to books.book_id.';
 COMMENT ON COLUMN book_series.series IS 'Series name.';
 COMMENT ON COLUMN book_series.position IS 'Position in the series; NULL if unnumbered.';
 COMMENT ON COLUMN book_series.hardcover_series_id IS 'Hardcover''s id for the series.';
+
+COMMENT ON TABLE staging_hardcover_reads IS 'Every read your Hardcover library records, from sync: one row per read, re-reads separate, each with the edition read. Empty until you sync; emptied when a Hardcover export is imported.';
+COMMENT ON COLUMN staging_hardcover_reads.read_id IS 'Hardcover''s id for the read.';
+COMMENT ON COLUMN staging_hardcover_reads.hardcover_book_id IS 'The book read. Joins to staging_hardcover.hardcover_book_id.';
+COMMENT ON COLUMN staging_hardcover_reads.hardcover_edition_id IS 'The edition read, which can differ from the edition the book is shelved as.';
+COMMENT ON COLUMN staging_hardcover_reads.started IS 'When you started.';
+COMMENT ON COLUMN staging_hardcover_reads.finished IS 'When you finished or stopped; NULL for a read in progress.';
+COMMENT ON COLUMN staging_hardcover_reads.paused IS 'When you paused it, if you did.';
+COMMENT ON COLUMN staging_hardcover_reads.progress IS 'How far through you are, as a percentage.';
+COMMENT ON COLUMN staging_hardcover_reads.progress_pages IS 'How far through you are, in pages.';
