@@ -168,16 +168,23 @@ offers prompts for a year in review, what to read next, a taste profile, an
 author deep dive and catching up with Hardcover.
 
 For Claude Desktop, pack it as an extension and install it from Settings >
-Extensions:
+Extensions. There are two builds:
 
 ```bash
-uv run python scripts/build_mcpb.py     # -> dist/ook-<version>.mcpb
+uv run python scripts/build_mcpb.py --launcher  # -> dist/ook-<version>-launcher.mcpb
+uv run python scripts/build_mcpb.py             # -> dist/ook-<version>.mcpb
 ```
 
-The extension runs from its own folder, so it asks for the path to your
-`data/ook.duckdb`, your Hardcover token, and your priority settings -- keep
-those the same as your `.env`. It holds a copy of the code from when it was
-built: after changing ook, build and install it again.
+- **Launcher**, for your own machine: it starts the `ook-mcp` you installed
+  as a uv tool, so changes to ook reach Claude Desktop when you restart it,
+  with nothing to reinstall. It names this machine's `ook-mcp`, so it works
+  only here.
+- **Self-contained**, to install anywhere with uv: it carries its own copy of
+  the code, so after changing ook, build and install it again.
+
+Either way, the extension asks for the path to your `data/ook.duckdb`, your
+Hardcover token, and your priority settings -- keep those the same as your
+`.env`.
 
 For Claude Code, with ook installed as a tool:
 

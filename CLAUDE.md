@@ -127,11 +127,12 @@ token is read-only.
   this checkout's `data/` and `.env`.
 - Claude Desktop (and its Code tab) gets ook as a **desktop extension**, as
   Summer is, by Naveen's choice (2026-12-09) -- not as a local server entry
-  in `claude_desktop_config.json`. The extension holds a copy of the code
-  from when it was built, so after changing anything the MCP server uses,
-  rebuild with `uv run python scripts/build_mcpb.py` and reinstall
-  `dist/ook-<version>.mcpb` from Settings > Extensions. Its settings carry
-  the library path, token and priorities, and must match `.env`.
+  in `claude_desktop_config.json`. It is the **launcher** build
+  (`scripts/build_mcpb.py --launcher`): the extension starts the uv tool's
+  editable `ook-mcp`, so code changes need only a Claude Desktop restart,
+  never a reinstall. Rebuild and reinstall only if the tool's path or the
+  manifest's settings change. Its settings carry the library path, token
+  and priorities, and must match `.env`.
 
 ## Style
 

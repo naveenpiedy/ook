@@ -86,3 +86,50 @@ def test_a_manifest_that_disagrees_with_pyproject_is_not_packed(tmp_path):
 
     with pytest.raises(SystemExit, match="0.0.1"):
         build_mcpb.check_versions(tmp_path)
+
+
+def test_a_launcher_bundle_starts_the_installed_server_with_the_same_settings(tmp_path):
+    output = build_mcpb.build(tmp_path / "launcher.mcpb", launcher=r"C:\tools\ook-mcp.exe")
+    assert output.name == "launcher.mcpb"
+    with zipfile.ZipFile(output) as bundle:
+        manifest = json.loads(bundle.read("manifest.json"))
+    config = manifest["server"]["mcp_config"]
+    assert (config["command"], config["args"]) == (r"C:\tools\ook-mcp.exe", [])
+    assert config["env"] == MANIFEST["server"]["mcp_config"]["env"]
+    assert manifest["user_config"] == MANIFEST["user_config"]
+
+
+def test_a_launcher_build_names_itself_apart(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_mcpb, "ROOT", ROOT)
+    output = build_mcpb.build(root=ROOT, launcher="ook-mcp")
+    try:
+        assert output.name.endswith("-launcher.mcpb")
+    finally:
+        output.unlink()
+
+
+def test_the_repository_manifest_never_names_a_machine(tmp_path):
+    """The launcher's path goes only into the bundle it builds."""
+    build_mcpb.build(tmp_path / "launcher.mcpb", launcher=r"C:\Users\someone\ook-mcp.exe")
+    assert "someone" not in (ROOT / "manifest.json").read_text(encoding="utf-8")
+
+
+def test_a_launcher_build_without_ook_installed_says_how_to_install(monkeypatch):
+    monkeypatch.setattr(build_mcpb.shutil, "which", lambda name, path=None: None)
+    with pytest.raises(SystemExit, match="uv tool install"):
+        build_mcpb.find_installed_server()
+
+
+def test_the_running_environments_server_is_skipped(tmp_path, monkeypatch):
+    """Under `uv run` the project's .venv comes first on PATH; its ook-mcp
+    disappears whenever that environment is rebuilt."""
+    venv_bin = tmp_path / "venv" / "Scripts"
+    tool_bin = tmp_path / "tools" / "bin"
+    for folder in (venv_bin, tool_bin):
+        folder.mkdir(parents=True)
+        (folder / "ook-mcp.exe").write_text("", encoding="utf-8")
+        (folder / "ook-mcp").write_text("", encoding="utf-8")
+        (folder / "ook-mcp").chmod(0o755)
+    monkeypatch.setattr(build_mcpb.sys, "prefix", str(tmp_path / "venv"))
+    monkeypatch.setenv("PATH", f"{venv_bin}{build_mcpb.os.pathsep}{tool_bin}")
+    assert Path(build_mcpb.find_installed_server()).parent == tool_bin.resolve()
