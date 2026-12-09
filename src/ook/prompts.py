@@ -33,8 +33,9 @@ def year_in_review(year: str) -> str:
     return (
         f"Write me a year in review for {year}, from my reading library.\n\n"
         f"Work from reads finished in {year} (reads.finished), joined to books. "
-        f"Start with the shape of it: how many books and pages, month by month, "
-        f"how many I gave up on, and how my ratings ran.\n\n"
+        f"Start with the shape of it, from stats by month for {year} and by "
+        f"year for the years before: how many books and pages, month by "
+        f"month, how many I gave up on, and how my ratings ran.\n\n"
         f"Then go beyond the counts:\n"
         f"- the books of the year for me, and the ones I regretted\n"
         f"- what changed from the year before: more or fewer books, different "

@@ -17,9 +17,9 @@ they got wrong.
 
 > **Status: in use, and growing.** Import, matching, merging, metadata and
 > covers, sync from Hardcover, the book card, disagreements and corrections,
-> shelves, the to-read export and the MCP server all work, covered by ~500
-> tests that never touch the network. Book-specific analyses and
-> recommendations come next.
+> shelves, the to-read export, reading statistics and the MCP server all
+> work, covered by ~550 tests that never touch the network. Series, picks,
+> taste and recommendations come next.
 
 ## Install
 
@@ -88,6 +88,7 @@ $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 
 |---|---|
 | `overview` | What the library holds, and how complete its metadata is |
 | `book <title>` | Everything about one book: status, every read and its edition, each site's view, shelves, your impressions, cover |
+| `stats` | Books, re-reads, DNFs, pages, formats, ratings and pace, by year or month |
 | `disagreements` | Where the sites disagree on status, rating, edition or dates, and what the library chose |
 | `correct`, `corrections` | Fix a status, rating or edition in ook; it survives re-imports and syncs |
 | `to-read-export` | Files each site can import, so all three to-read lists match the library's |
@@ -186,7 +187,7 @@ It runs until you stop it with Ctrl+C, and holds the library while it runs.
 `ook-mcp` serves your library to any [MCP](https://modelcontextprotocol.io/)
 client, so you can ask about your reading in plain language. It lists
 `describe_schema`, `query`, `overview`, `sync`, `correct` and
-`to_read_export`; `book`,
+`to_read_export`; `book`, `stats`,
 `disagreements` and `corrections` are found through its tool search. It also
 offers prompts for a year in review, what to read next, a taste profile, an
 author deep dive and catching up with Hardcover.

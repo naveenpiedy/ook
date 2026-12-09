@@ -12,7 +12,7 @@ machine-specific in the repo.
 
 ```bash
 uv sync                          # includes dev deps (pytest)
-uv run pytest                    # ~500 tests, ~90s, no network
+uv run pytest                    # ~570 tests, ~100s, no network
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
 uv run ook resolve               # place rows on Hardcover books (network)
@@ -46,6 +46,7 @@ real library without asking.
 | `src/ook/core/sync.py` | Fetching the Hardcover library through the API |
 | `src/ook/core/plugins/books.py` | The book card |
 | `src/ook/core/plugins/corrections.py` | disagreements, correct, corrections |
+| `src/ook/core/plugins/stats.py` | stats: counts by year or month, and the rules for what is unknown |
 | `src/ook/core/exporting.py`, `plugins/exports.py` | to-read-export: Goodreads-format files for each site |
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
@@ -206,10 +207,11 @@ only with Naveen.
 | `disagreements` | Status, rating, edition and date differences between sites |
 | `correct`, `corrections` | Fixes in ook that survive re-imports and syncs |
 | `to-read-export` | A Goodreads-format CSV per site of the to-read books it lacks |
+| `stats` | Reads, re-reads, DNFs, pages, formats, ratings and pace by year or month |
 
 Over MCP: `describe_schema`, `overview`, `query`, `sync`, `correct` and
-`to_read_export` are listed; `book`, `disagreements` and `corrections` are
-found by search.
+`to_read_export` are listed; `book`, `stats`, `disagreements` and
+`corrections` are found by search.
 Prompts: year_in_review, what_should_i_read_next, taste_profile,
 author_deep_dive, catch_up. The README has the banner, install, getting
 started, merge rules, tables and configuration.
@@ -234,26 +236,24 @@ the other sites lack.
 In this order unless Naveen says otherwise. Each is planned and agreed with
 him before building, and paused after.
 
-1. **`stats`**: books, pages, DNFs, formats, ratings by year or month. Read
-   pace only where start dates exist (14 reads).
-2. **`series`**: series in progress and what is next. Needs each series'
+1. **`series`**: series in progress and what is next. Needs each series'
    full book list from Hardcover (`book_series` holds only the library's
    books): a new cached table, fetched by enrich.
-3. **`pick`**: from the to-read list, by mood, genre, length; the next book
+2. **`pick`**: from the to-read list, by mood, genre, length; the next book
    of a series in progress first.
-4. **`taste`**: authors, genres, moods (community and the reader's own)
+3. **`taste`**: authors, genres, moods (community and the reader's own)
    rated above or below the reader's average, shrunk towards the average
    for small samples.
-5. **Year-in-review report**: an HTML page with covers and charts, written
+4. **Year-in-review report**: an HTML page with covers and charts, written
    under the output folder.
-6. **Recommendation engine.** Open decision for Naveen: rank only the
+5. **Recommendation engine.** Open decision for Naveen: rank only the
    to-read list, or also discover books not in the library. Sketch: a small,
    explainable model learned from ~58 rated books (feature averages with
    shrinkage) scores candidates; candidates for discovery come from series
    in progress, favourite authors, Hardcover lists holding favourites, then
    Open Library subjects, cached; a "not interested" table keeps rejected
    suggestions away; check it by hiding the last 10 rated books.
-7. **Docs**: a query cookbook whose SQL runs as tests (as Summer's does), a
+6. **Docs**: a query cookbook whose SQL runs as tests (as Summer's does), a
    CLI guide, an MCP guide and a data-model page.
 
 Small things to keep in mind: new read tools want a line in the MCP prompts
@@ -271,7 +271,10 @@ list is the merged library's want books (so a book read anywhere is never
 re-added), each site gets only the books it lacks entirely (re-importing
 duplicates on StoryGraph and may reshelve on Goodreads), read status is
 left out, and a site never imported gets no file. How Hardcover's import
-treats it was unknown when built: import its file first and check.
+treats it was unknown when built: import its file first and check. Then
+stats, whose rules are in its module docstring: a read belongs to the
+period it finished, undated reads only to the total, a DNF adds no pages
+or rating, ratings are per book, pace only from reads with both dates.
 Hardcover's API: `me`, `user_books` with `user_book_reads`, `lists`,
 `editions` (by ISBN or id), `books` (by id), `search`; status ids 1 want,
 2 reading, 3 read, 4 paused, 5 dnf, 6 ignored (left out). Open Library:
