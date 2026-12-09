@@ -1,7 +1,8 @@
 # ook
 
 Query and explore one person's reading -- exported from Goodreads, StoryGraph
-and Hardcover -- from a CLI (`ook`), and later an MCP server. The books
+and Hardcover, kept current from Hardcover's API -- from a CLI (`ook`) and an
+MCP server (`ook-mcp`). The books
 counterpart of Project Summer (github.com/naveenpiedy/projectsummer), whose
 generic core (registry, CLI generation, DuckDB sessions, query, catalog) was
 copied here rather than shared. One user per DuckDB file, nothing personal or
@@ -11,9 +12,13 @@ machine-specific in the repo.
 
 ```bash
 uv sync                          # includes dev deps (pytest)
-uv run pytest                    # ~270 tests, ~15s, no network
+uv run pytest                    # ~500 tests, ~90s, no network
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
+uv run ook resolve               # place rows on Hardcover books (network)
+uv run ook enrich                # metadata and covers (network)
+uv run ook sync                  # refresh from Hardcover's API (network)
+uv run ook merge                 # rebuild the library tables, no network
 uv run ook-mcp                   # MCP server over stdio
 ```
 
@@ -93,9 +98,16 @@ Specific to ook:
   unplaced, never guessed. `resolve.text_key` mirrors the `ook_text_key`
   SQL macro (a test checks).
 - **The library tables are derived.** `books`, `reads`, `editions`,
-  `book_contributors` and `book_series` are rebuilt whole by `merge_all`;
-  never edit them in place, change the rules or the inputs instead. The
-  user's own fixes live in `corrections`, the one table nothing derives.
+  `book_contributors`, `book_series`, `book_shelves` and `my_impressions`
+  are rebuilt whole by `merge_all`; never edit them in place, change the
+  rules or the inputs instead. The user's own fixes live in `corrections`,
+  the one table nothing derives. New derived data goes in a new table, not a
+  new column on `books`: a new table reaches the existing library, a new
+  column means a rebuild.
+- **New write plugins over MCP** must be listed directly (write tools always
+  are) and pinned in both `test_registry.py` and `test_mcp_server.py`. Any
+  file a plugin writes goes under `config.output_dir()`, and a `Path`
+  parameter is confined there by the server.
 - **Settings.** `OOK_SOURCE_PRIORITY` (edition tie-break) and
   `OOK_RATING_PRIORITY`, both read via `config`. `tests/conftest.py` keeps the
   developer's `.env` out of every test.
@@ -141,89 +153,114 @@ As Project Summer: docstrings and comments explain *why*, in full sentences,
 British spelling. Error messages say what to do next. Commit subjects are
 imperative and short.
 
-## Build plan
+## Merge rules (decided with Naveen)
 
-Work goes step by step: plan agreed first, pause after each step.
+The merge's rules are decisions, not implementation details: change them
+only with Naveen.
 
-1. **Done (2026-12-09):** skeleton, staging schema, `ook ingest` for all
-   three sites, `overview` / `describe-schema` / `query`.
-2. **Done (2026-12-09): resolve.** Swapped ahead of the merge, because the
-   sites mostly track different editions, so ISBNs alone link only about
-   half the rows and titles alone make false matches. `book_identity` places
-   every staged row on a Hardcover book: your Hardcover export, then your
-   Hardcover library by title and author (beats ISBN, because Hardcover has
-   duplicate records and the one you chose should win), then ISBN, then
-   Hardcover search, then Open Library. Lookups are cached by what was asked
-   (ISBN, or title + author key), never by row number, since re-imports
-   renumber rows. On the real library: 324 rows, all placed, 119 books.
-3. **Done (2026-12-09): merge and metadata** (the old steps 3 and 4,
-   together so `books` came out complete). `ook enrich` caches Hardcover
-   metadata by id (`hardcover_books`, `hardcover_editions`); a thin record
-   (one of Hardcover's duplicates) borrows from a fuller record of the same
-   title and author, and Open Library fills a cover or description still
-   missing (`metadata_fallbacks`). No author known means no borrowing.
-   `ook merge` rebuilds `books`, `reads`, `editions`, `book_contributors` and
-   `book_series` from staging, with no network; ingest, resolve and enrich
-   all end with it. Rules, decided with Naveen:
-   - a book is the work; to-read needs no edition (editions sites attach to
-     to-read rows are dropped, kept in staging). A read has an edition when
-     one is known;
-   - a read's edition: one two sites agree on, otherwise the first site in
-     `OOK_SOURCE_PRIORITY` that names one;
-   - rating: the first site in `OOK_RATING_PRIORITY` with one; every site's
-     rating kept beside it;
-   - status: furthest along wins, but a dnf on StoryGraph or Hardcover beats
-     a Goodreads read; a finish date means read;
-   - dates are not a preference: reads on different sites within 7 days are
-     one read (the agreed date; on a tie the later, as Goodreads runs a day
-     early), further apart they are re-reads. Counted but undated reads
-     (Goodreads "read twice") are kept as reads with no dates;
-   - a book on one site only is kept.
-   On the real library: 119 books, 63 reads, 56 editions; 7 books without
-   a cover and 14 without a description: Batman single issues, plus the
-   unannounced Percy Jackson #8, an authorless Norse Mythology duplicate in
-   the Hardcover library, and a Subtle Art gift-edition record.
-4. Merged into step 3.
-5. **Done (2026-12-09): sync.** `ook sync` fetches the whole Hardcover
-   library through the API (3 requests for ~100 books) and replaces the
-   Hardcover staging rows, then resolves anything new, enriches new books
-   and merges. Every read goes to `staging_hardcover_reads` with its own
-   edition; the merge prefers those to the export's single dates. Importing
-   a Hardcover export empties that table. Status 6, Ignored, is left out of
-   both sync and import. Goodreads and StoryGraph have no API: re-export.
-   Offered over MCP (the only write tool), with the `catch_up` prompt.
-6. **Done (2026-12-09): MCP server** (`ook-mcp`), prompts and the `.mcpb`
-   packaging, copied from Project Summer. Lists describe_schema, overview,
-   query and the write tools (sync, correct); other read tools (book,
-   disagreements, corrections) are found through search. The pipeline
-   (ingest, resolve, enrich, merge) is deliberately not offered. The
-   extension cannot see `.env`, so the manifest passes the library path
-   (required), the token and both priorities.
-7. Plugins: not ported by default; Naveen does not want Summer's set copied
-   for its own sake. Brainstormed 2026-12-09, in order of usefulness: book
-   card, disagreements + corrections (Hogfather's edition is wrong on all
-   three sites), to-read export across sites, stats, series progress,
-   pick, taste (with shrinkage), year-in-review HTML report.
-   - **Done (2026-12-09): `book`**, the book card: a title (forgiving) or
-     book_id; merged book, each site's row and how it was matched, every
-     read with its edition and which sites named it, editions, metadata
-     with where it came from. Ambiguous titles list candidates, never guess.
-   - **Done (2026-12-09): `disagreements`, `correct`, `corrections`.**
-     disagreements lists status, rating, edition and date differences
-     between sites (missing only on request), each with what the merge
-     chose and which rule decided. Goodreads ratings count as different only
-     a whole star off (it rounds); StoryGraph/Hardcover at 0.5. correct
-     stores a status, rating or read edition in `corrections` (never derived,
-     never touched by import/sync), applied by the merge on top of its
-     rules; an edition can be an ISBN, a Hardcover edition id or a site
-     name. On the real library: 16 status, 17 edition, 0 rating, 0 date.
-   - **Done (2026-12-09): the data gaps.** `book_shelves` combines
-     Goodreads shelves, StoryGraph tags and Hardcover lists, one shelf per
-     letters-and-digits key, named the way Hardcover names it if any book
-     has it there (one name per shelf across the library); Goodreads'
-     read/to-read/currently-reading are statuses and left out.
-     `my_impressions` holds what the reader recorded (StoryGraph moods,
-     pace, character questions; Hardcover moods and warnings from the
-     export -- sync's API gives none). Both built by the merge, both on the
-     book card. Real library: 14 shelves, impressions for 13 books.
-8. A recommendation engine, after that.
+- A book is the work, across editions and sites, keyed by Hardcover book id
+  (a stable negative id for one Hardcover lacks). A book on one site only
+  is kept.
+- **Status**: furthest along wins (read > dnf > reading > paused > want),
+  but a dnf on StoryGraph or Hardcover beats a Goodreads read (Goodreads has
+  no dnf). A finish date means read.
+- **Rating**: the first site in `OOK_RATING_PRIORITY` that has one; every
+  site's rating kept beside it. Naveen: storygraph,hardcover,goodreads.
+- **Reads**: dates are not a preference. Reads on different sites within 7
+  days are one read (the agreed date; on a tie the later, as Goodreads runs
+  a day early); further apart they are re-reads. Counted but undated reads
+  (Goodreads "read twice") are kept with no dates. Synced Hardcover reads
+  each carry their own edition and beat the export's single dates.
+- **A read's edition**: one two sites agree on, otherwise the first site in
+  `OOK_SOURCE_PRIORITY` that names one. Naveen: goodreads,storygraph,hardcover.
+  To-read books have no edition: which one will be read is not decided.
+- **Shelves**: one shelf per letters-and-digits key across sites, named as
+  Hardcover names it if any book has it there; Goodreads' read, to-read and
+  currently-reading shelves are statuses and left out.
+- **Corrections** (status, rating, a read's edition) are applied on top of
+  all of the above.
+
+## Current state (2026-12-09)
+
+**Built**, all tested and on `main`:
+
+| Command | What it does |
+|---|---|
+| `ingest` | Import Goodreads, StoryGraph and Hardcover exports into staging |
+| `resolve` | Place every row on a Hardcover book (library, ISBN, search, Open Library) |
+| `enrich` | Hardcover metadata for books and editions; thin records borrow, Open Library fills gaps |
+| `sync` | Whole Hardcover library via the API, every read with its edition |
+| `merge` | Rebuild the library tables from staging by the rules above |
+| `overview`, `describe-schema`, `query`, `ui` | Look at the library |
+| `book` | The book card: merged book, each site's view, reads, editions, shelves, impressions |
+| `disagreements` | Status, rating, edition and date differences between sites |
+| `correct`, `corrections` | Fixes in ook that survive re-imports and syncs |
+
+Over MCP: `describe_schema`, `overview`, `query`, `sync` and `correct` are
+listed; `book`, `disagreements` and `corrections` are found by search.
+Prompts: year_in_review, what_should_i_read_next, taste_profile,
+author_deep_dive, catch_up. The README has the banner, install, getting
+started, merge rules, tables and configuration.
+
+**The real library**: 119 books (58 read, 59 to-read, 1 reading, 1 dnf), 63
+reads, 58 editions, 14 shelves, impressions for 13 books, 1 correction
+(Hogfather's read edition: the 1996 Harper mass-market paperback; all three
+sites wrongly say Kindle). 7 books lack a cover and 14 a description: Batman
+single issues, the unannounced Percy Jackson #8, an authorless Norse
+Mythology duplicate in the Hardcover library, a Subtle Art gift-edition
+record.
+
+**Known data issues, Naveen's to fix on the sites if he wants**:
+`disagreements` finds 16 status differences (15 books Hardcover still has as
+to-read: 11 Batman issues, three Christies, Men at Arms) and 17 edition
+differences. The Art of Batting is split across two Hardcover records (the
+Goodreads title adds a long award subtitle). Goodreads has 20 to-read books
+the other sites lack.
+
+## Next steps
+
+In this order unless Naveen says otherwise. Each is planned and agreed with
+him before building, and paused after.
+
+1. **To-read export across sites.** Write files each site can import so all
+   three to-read lists match: Goodreads' CSV import, StoryGraph's import
+   (Goodreads format) and Hardcover's (Goodreads format). Under
+   `config.output_dir()`; write plugin. Decide with Naveen: which direction
+   (union of all to-read lists, or one site as the master), and whether to
+   include read status too.
+2. **`stats`**: books, pages, DNFs, formats, ratings by year or month. Read
+   pace only where start dates exist (14 reads).
+3. **`series`**: series in progress and what is next. Needs each series'
+   full book list from Hardcover (`book_series` holds only the library's
+   books): a new cached table, fetched by enrich.
+4. **`pick`**: from the to-read list, by mood, genre, length; the next book
+   of a series in progress first.
+5. **`taste`**: authors, genres, moods (community and the reader's own)
+   rated above or below the reader's average, shrunk towards the average
+   for small samples.
+6. **Year-in-review report**: an HTML page with covers and charts, written
+   under the output folder.
+7. **Recommendation engine.** Open decision for Naveen: rank only the
+   to-read list, or also discover books not in the library. Sketch: a small,
+   explainable model learned from ~58 rated books (feature averages with
+   shrinkage) scores candidates; candidates for discovery come from series
+   in progress, favourite authors, Hardcover lists holding favourites, then
+   Open Library subjects, cached; a "not interested" table keeps rejected
+   suggestions away; check it by hiding the last 10 rated books.
+8. **Docs**: a query cookbook whose SQL runs as tests (as Summer's does), a
+   CLI guide, an MCP guide and a data-model page.
+
+Small things to keep in mind: new read tools want a line in the MCP prompts
+that should use them; the MCP prompts mention tables by name, so renaming a
+table means updating `prompts.py`.
+
+## History
+
+All on 2026-12-09, in this order: skeleton and ingest; resolve (swapped
+ahead of the merge, because ISBNs alone link only about half the rows);
+merge and enrich together; sync; MCP server and packaging; the book card;
+disagreements and corrections; shelves and impressions; the README banner.
+Hardcover's API: `me`, `user_books` with `user_book_reads`, `lists`,
+`editions` (by ISBN or id), `books` (by id), `search`; status ids 1 want,
+2 reading, 3 read, 4 paused, 5 dnf, 6 ignored (left out). Open Library:
+`search.json` and `works/<id>.json`, no key.
