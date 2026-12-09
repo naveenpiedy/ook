@@ -12,7 +12,7 @@ machine-specific in the repo.
 
 ```bash
 uv sync                          # includes dev deps (pytest)
-uv run pytest                    # ~630 tests, ~110s, no network
+uv run pytest                    # ~650 tests, ~115s, no network
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
 uv run ook resolve               # place rows on Hardcover books (network)
@@ -46,10 +46,11 @@ real library without asking.
 | `src/ook/core/sync.py` | Fetching the Hardcover library through the API |
 | `src/ook/core/plugins/books.py` | The book card |
 | `src/ook/core/plugins/corrections.py` | disagreements, correct, corrections |
-| `src/ook/core/plugins/stats.py` | stats: counts by year or month, and the rules for what is unknown |
+| `src/ook/core/stats.py`, `plugins/stats.py` | Counts by year or month, and the rules for what is unknown; shared with the review page |
 | `src/ook/core/series.py`, `plugins/series.py` | Which entries are a series' books, and what is next; shared with pick |
 | `src/ook/core/plugins/pick.py` | pick: filters and the ranking, each pick with its reasons |
 | `src/ook/core/taste.py`, `plugins/taste.py` | Scoring authors, genres and moods against baselines; shared with pick |
+| `src/ook/core/review.py`, `plugins/review.py` | The year-in-review page: gathering, inline SVG, escaping |
 | `src/ook/core/exporting.py`, `plugins/exports.py` | to-read-export: Goodreads-format files for each site |
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
@@ -214,9 +215,10 @@ only with Naveen.
 | `series` | Series in progress and the next book of each, or one series in full |
 | `pick` | What to read next from the to-read list, by mood, genre and length, with reasons |
 | `taste` | Authors, genres and moods rated above or below the reader's usual, shrunk for small samples |
+| `year-in-review` | One HTML page for a year: numbers, months, covers, highlights, ratings, authors, tags, series |
 
-Over MCP: `describe_schema`, `overview`, `query`, `sync`, `correct` and
-`to_read_export` are listed; `book`, `stats`, `series`, `pick`, `taste`,
+Over MCP: `describe_schema`, `overview`, `query`, `sync`, `correct`,
+`to_read_export` and `year_in_review` are listed; `book`, `stats`, `series`, `pick`, `taste`,
 `disagreements` and `corrections` are found by search.
 Prompts: year_in_review, what_should_i_read_next, taste_profile,
 author_deep_dive, catch_up. The README has the banner, install, getting
@@ -243,11 +245,9 @@ In this order unless Naveen says otherwise (he set it on 2026-12-09: taste,
 year in review, docs; the recommendation engine waits). Each is planned and
 agreed with him before building, and paused after.
 
-1. **Year-in-review report**: an HTML page with covers and charts, written
-   under the output folder.
-2. **Docs**: a query cookbook whose SQL runs as tests (as Summer's does), a
+1. **Docs**: a query cookbook whose SQL runs as tests (as Summer's does), a
    CLI guide, an MCP guide and a data-model page.
-3. **Recommendation engine** (waiting). Open decision for Naveen: rank only the
+2. **Recommendation engine** (waiting). Open decision for Naveen: rank only the
    to-read list, or also discover books not in the library. Sketch: a small,
    explainable model learned from ~58 rated books (feature averages with
    shrinkage) scores candidates; candidates for discovery come from series
@@ -298,7 +298,15 @@ against the average of rated books carrying any tag of that kind, since
 untagged comics rated lower would flatter every tag; shrunk as if three
 more books at the baseline were read; genres folded as pick folds them.
 Pick gained a taste-fit step after the author rating: the mean difference
-of a book's genres and moods with two or more books behind them. The
+of a book's genres and moods with two or more books behind them.
+Then the year-in-review page, as agreed: covers linked from Hardcover, not
+downloaded (no network to build it; a tile in the cover colour when one
+cannot load), one file with inline SVG and no script, plain facts (the MCP
+prompt writes the prose), numbers from core/stats.py so it agrees with
+stats. Writing it found a series bug, fixed: Hardcover files duplicates at
+wrong positions, and their links claimed a library book at several; each
+book now sits at one position (its own record's, then the record itself,
+then a duplicate's link). Poirot went from 10 of 45 to 7, Discworld 22 to 20. The
 series fields come from introspecting Hardcover's API: its docs site
 refuses automated fetches.
 Hardcover's API: `me`, `user_books` with `user_book_reads`, `lists`,

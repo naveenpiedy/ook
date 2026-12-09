@@ -46,7 +46,9 @@ def year_in_review(year: str) -> str:
         f"- where my rating and the Hardcover community's (community_rating) "
         f"disagree most\n\n"
         f"Write it as a few paragraphs I would enjoy reading, with the numbers "
-        f"in them rather than in a table. {_HOUSE_STYLE}"
+        f"in them rather than in a table. At the end, offer to write the "
+        f"year_in_review page too: covers and charts, as a file to keep. "
+        f"{_HOUSE_STYLE}"
     )
 
 

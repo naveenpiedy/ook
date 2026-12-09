@@ -18,8 +18,8 @@ they got wrong.
 > **Status: in use, and growing.** Import, matching, merging, metadata and
 > covers, sync from Hardcover, the book card, disagreements and corrections,
 > shelves, the to-read export, reading statistics, series and the MCP
-> server all work, as do picks and taste, covered by ~630 tests that never
-> touch the network. A year-in-review page and docs come next.
+> server all work, as do picks, taste and a year-in-review page, covered by
+> ~650 tests that never touch the network. Docs come next.
 
 ## Install
 
@@ -92,6 +92,7 @@ $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 
 | `series` | Series you are partway through and the next book of each; `--name` for one in full |
 | `pick` | What to read next from your to-read list, by mood, genre and length, each with its reasons |
 | `taste` | The authors, genres and moods you rate above or below your usual |
+| `year-in-review` | A page for a year of reading, with covers and charts, to open in a browser |
 | `disagreements` | Where the sites disagree on status, rating, edition or dates, and what the library chose |
 | `correct`, `corrections` | Fix a status, rating or edition in ook; it survives re-imports and syncs |
 | `to-read-export` | Files each site can import, so all three to-read lists match the library's |
@@ -211,6 +212,23 @@ average, as if three more books at it had been read, so one 5-star book is a
 hint and twenty are a taste. Only rated, read books count; Humor and Humour
 are one genre.
 
+## The year in review
+
+```console
+$ ook year-in-review --year 2026
+```
+
+writes `year-in-review-2026.html` to the output folder: the year in numbers
+against the year before, books month by month, every cover in the order you
+finished them, highlights (highest and lowest rated, longest, fastest, where
+you and Hardcover's readers differ most), your ratings against your
+all-time spread, authors and the ones new to you, genres and moods marked
+with your taste, and the series you read from. The numbers are `stats`'.
+
+It is one file with no script. Covers are linked from Hardcover, so they
+show when you are online; offline, each book is a tile in its cover colour
+with its title. Nothing is fetched to write it.
+
 ## The library
 
 | Table | One row per |
@@ -242,8 +260,8 @@ It runs until you stop it with Ctrl+C, and holds the library while it runs.
 
 `ook-mcp` serves your library to any [MCP](https://modelcontextprotocol.io/)
 client, so you can ask about your reading in plain language. It lists
-`describe_schema`, `query`, `overview`, `sync`, `correct` and
-`to_read_export`; `book`, `stats`, `series`, `pick`, `taste`,
+`describe_schema`, `query`, `overview`, `sync`, `correct`, `to_read_export`
+and `year_in_review`; `book`, `stats`, `series`, `pick`, `taste`,
 `disagreements` and `corrections` are found through its tool search. It also
 offers prompts for a year in review, what to read next, a taste profile, an
 author deep dive and catching up with Hardcover.

@@ -407,4 +407,5 @@ def test_exactly_these_builtins_are_offered_over_mcp():
         "sync": "write",
         "taste": "read",
         "to_read_export": "write",
+        "year_in_review": "write",
     }

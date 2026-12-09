@@ -208,3 +208,15 @@ def test_the_cli_shows_one_series(library):
     result = runner.invoke(build_app(), ["series", "--name", "death"])
     assert result.exit_code == 0, result.output
     assert "Untitled" in result.output
+
+
+def test_a_library_book_belongs_at_one_position(library):
+    """Hardcover files a duplicate of Mort at Discworld 5: Mort stays at 4,
+    and 5 is still Sourcery."""
+    library.execute(
+        "INSERT INTO hardcover_series_books VALUES "
+        "(1018, 7777, 5.0, 'Mort (Large Print)', '1999-01-01', 1999, 2, false, false, 501)"
+    )
+    listed = series("discworld").books
+    assert [(b.position, b.title, b.status) for b in listed[3:]] == [(4.0, "Mort", "read"), (5.0, "Sourcery", None)]
+    assert progress(series(), "Discworld").read == 1

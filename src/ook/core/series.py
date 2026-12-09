@@ -162,14 +162,30 @@ def _books_of(
         if _is_main(entry["position"]):
             by_position.setdefault(entry["position"], []).append(entry)
 
+    # Each library book belongs at one position. Hardcover files duplicate
+    # records at wrong positions, and a duplicate's link back to the
+    # library's book would otherwise claim it there too; so the book's own
+    # record decides first, then where Hardcover lists the record itself,
+    # and a duplicate's link only failing both.
+    assigned: dict[int, tuple[int, float]] = {}
+
+    def offer(book_id: int | None, rank: int, position: float) -> None:
+        if book_id in books and (book_id not in assigned or (rank, position) < assigned[book_id]):
+            assigned[book_id] = (rank, position)
+
+    for position, ids in placed.items():
+        if position is not None:
+            for book_id in ids:
+                offer(book_id, 0, position)
+    for position, candidates in by_position.items():
+        for entry in candidates:
+            offer(entry["hardcover_book_id"], 1, position)
+            offer(entry["canonical_id"], 2, position)
+
     found = []
     for position in sorted(by_position):
         candidates = by_position[position]
-        mine = [b for b in placed.get(position, []) if b in books]
-        mine += [
-            ref for e in candidates for ref in (e["hardcover_book_id"], e["canonical_id"])
-            if ref in books and ref not in mine
-        ]
+        mine = [b for b, (_, at) in assigned.items() if at == position]
         if not mine and all(e["canonical_id"] is not None for e in candidates):
             continue
         candidates.sort(key=lambda e: (e["canonical_id"] is not None, e["compilation"], -e["users_count"]))

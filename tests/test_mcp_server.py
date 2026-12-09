@@ -139,14 +139,14 @@ def with_extras():
 #: Every built-in plugin a client can call.
 EXPOSED = [
     "book", "correct", "corrections", "describe_schema", "disagreements", "overview", "pick", "query", "series",
-    "stats", "sync", "taste", "to_read_export",
+    "stats", "sync", "taste", "to_read_export", "year_in_review",
 ]
 
 #: What the tool list shows: the core read tools, every write tool, and the
 #: pair that finds and runs the rest.
 LISTED = [
     "correct", "describe_schema", "overview", "query", "sync", "to_read_export",
-    "search_tools", "call_tool",
+    "year_in_review", "search_tools", "call_tool",
 ]
 
 
@@ -370,6 +370,19 @@ def test_the_to_read_export_cannot_climb_out(library, output_dir):
     assert result.is_error
     assert "outside the output folder" in _text(result)
     assert not (output_dir.parent / "escape").exists()
+
+
+def test_the_year_in_review_writes_inside_the_output_folder(library, output_dir):
+    result = run(_call(serve(library, output_dir), "year_in_review", {"output": "pages/review.html"}))
+    assert not result.is_error, _text(result)
+    assert (output_dir / "pages" / "review.html").exists()
+
+
+def test_the_year_in_review_cannot_climb_out(library, output_dir):
+    result = run(_call(serve(library, output_dir), "year_in_review", {"output": "../review.html"}))
+    assert result.is_error
+    assert "outside the output folder" in _text(result)
+    assert not (output_dir.parent / "review.html").exists()
 
 
 def test_confine_path_resolves_links_before_judging(tmp_path):
