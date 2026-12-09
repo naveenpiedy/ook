@@ -139,7 +139,7 @@ def with_extras():
 #: Every built-in plugin a client can call.
 EXPOSED = [
     "book", "correct", "corrections", "describe_schema", "disagreements", "overview", "pick", "query", "series",
-    "stats", "sync", "to_read_export",
+    "stats", "sync", "taste", "to_read_export",
 ]
 
 #: What the tool list shows: the core read tools, every write tool, and the

@@ -405,5 +405,6 @@ def test_exactly_these_builtins_are_offered_over_mcp():
         "series": "read",
         "stats": "read",
         "sync": "write",
+        "taste": "read",
         "to_read_export": "write",
     }

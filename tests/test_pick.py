@@ -209,3 +209,29 @@ def test_the_next_book_of_a_series_in_progress_is_never_held_back(trilogy):
     reaper = next(p for p in pick(limit=20).picks if p.title == "Reaper Man")
     assert reaper.next_in_series is True
     assert reaper.reasons[0] == "next in Discworld - Death (you have read 1 of 2)"
+
+
+# ------------------------------------------------------------------ taste
+
+def test_taste_orders_books_by_authors_never_read(shelf):
+    """Fantasy and funny are rated above the usual, Mystery and tense
+    below: Unknown Length (Fantasy, funny) rises past A Short One (Mystery),
+    which readers rate higher. Authors the reader knows keep their place."""
+    for title, genres, moods in [
+        ("Mort", ["Fantasy"], ["funny"]),
+        ("Hogfather", ["Fantasy"], ["funny"]),
+        ("Batman #77", ["Mystery"], ["tense"]),
+        ("Stormbreaker", ["Mystery"], ["tense"]),
+    ]:
+        shelf.execute("UPDATE books SET genres = ?, moods = ? WHERE title = ?", [genres, moods, title])
+    result = pick(limit=10)
+    assert titles(result) == [
+        "The Colour of Magic", "Good Omens",
+        "Unknown Length", "Tomorrow, and Tomorrow, and Tomorrow", "A Short One",
+    ]
+    unknown, short = result.picks[2], result.picks[4]
+    assert unknown.taste_fit == 0.2
+    assert "fits your taste: Fantasy +0.20, funny +0.20" in unknown.reasons
+    assert short.taste_fit == -0.2
+    assert "less your taste: Mystery -0.20" in short.reasons
+    assert result.picks[3].taste_fit is None

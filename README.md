@@ -18,8 +18,8 @@ they got wrong.
 > **Status: in use, and growing.** Import, matching, merging, metadata and
 > covers, sync from Hardcover, the book card, disagreements and corrections,
 > shelves, the to-read export, reading statistics, series and the MCP
-> server all work, covered by ~610 tests that never touch the network.
-> Taste, a year-in-review page and docs come next.
+> server all work, as do picks and taste, covered by ~630 tests that never
+> touch the network. A year-in-review page and docs come next.
 
 ## Install
 
@@ -91,6 +91,7 @@ $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 
 | `stats` | Books, re-reads, DNFs, pages, formats, ratings and pace, by year or month |
 | `series` | Series you are partway through and the next book of each; `--name` for one in full |
 | `pick` | What to read next from your to-read list, by mood, genre and length, each with its reasons |
+| `taste` | The authors, genres and moods you rate above or below your usual |
 | `disagreements` | Where the sites disagree on status, rating, edition or dates, and what the library chose |
 | `correct`, `corrections` | Fix a status, rating or edition in ook; it survives re-imports and syncs |
 | `to-read-export` | Files each site can import, so all three to-read lists match the library's |
@@ -183,8 +184,9 @@ $ ook pick --genre "fantasy,humour" --limit 10
 
 `pick` ranks your to-read list and says why for each book: the next book of
 a series you are partway through first, then books by authors you rate
-highly (an author you have not read counts as your average), then what
-Hardcover's readers think, then whatever has waited longest. Moods are
+highly (an author you have not read counts as your average), then how well
+its genres and moods fit your taste (see below), then what Hardcover's
+readers think, then whatever has waited longest. Moods are
 Hardcover readers' tags -- funny, dark, adventurous, tense -- and a book
 needs every one asked for. A genre matches as part of a name, so fantasy
 finds High Fantasy, and humor finds Humour. Short is under 250 pages, long
@@ -192,6 +194,22 @@ over 450. A book not yet published is never picked, and nor is a later book
 of a series while an earlier one is on your list too -- whatever the
 filters, so asking for something dark never hands you the third book of a
 trilogy -- unless it is the next book of a series you are already reading.
+
+## Your taste
+
+```console
+$ ook taste
+$ ook taste --by genre --limit 15
+```
+
+`taste` lists the authors, genres and moods you rate furthest above and
+below your usual, and your own moods from StoryGraph reviews beside
+Hardcover readers'. Each is measured against your average over the books
+that carry any of that kind: comics with no genres, rated lower, would
+otherwise make every genre look good. A small sample is pulled towards that
+average, as if three more books at it had been read, so one 5-star book is a
+hint and twenty are a taste. Only rated, read books count; Humor and Humour
+are one genre.
 
 ## The library
 
@@ -225,7 +243,7 @@ It runs until you stop it with Ctrl+C, and holds the library while it runs.
 `ook-mcp` serves your library to any [MCP](https://modelcontextprotocol.io/)
 client, so you can ask about your reading in plain language. It lists
 `describe_schema`, `query`, `overview`, `sync`, `correct` and
-`to_read_export`; `book`, `stats`, `series`, `pick`,
+`to_read_export`; `book`, `stats`, `series`, `pick`, `taste`,
 `disagreements` and `corrections` are found through its tool search. It also
 offers prompts for a year in review, what to read next, a taste profile, an
 author deep dive and catching up with Hardcover.

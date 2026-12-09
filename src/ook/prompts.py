@@ -75,6 +75,8 @@ def taste_profile() -> str:
     """Describe what my ratings say about me, and where they mislead."""
     return (
         "Tell me what my reading says about my taste.\n\n"
+        "Start from taste, which scores authors, genres and moods against my "
+        "usual with small samples discounted; query for the rest. "
         "Cover what I rate highly and what I do not -- authors, genres, moods, "
         "series, length, publication decades -- what I abandon (status 'dnf') "
         "and what I re-read, and where I differ from Hardcover readers "

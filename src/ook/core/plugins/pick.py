@@ -8,8 +8,12 @@ it ranks where it does. In order:
 2. **How you rate its author**: your average rating of their books you have
    read. An author you have not read sits at your overall average, so a new
    author is neither rewarded nor held back.
-3. **What Hardcover's readers rate it.**
-4. **How long it has waited**: the longest first, as the last tie-break.
+3. **How well it fits your taste**: the average, over its genres and moods,
+   of how far above or below your usual you rate them (as the taste command
+   has it), counting those with two books or more behind them. Mostly it
+   orders books by authors you have not read.
+4. **What Hardcover's readers rate it.**
+5. **How long it has waited**: the longest first, as the last tie-break.
 
 A book not yet published is never picked, and neither is a later book of a
 series while an earlier one, published, is also on the to-read list: The
@@ -32,10 +36,11 @@ from typing import Any, Literal
 
 from ook.core import db
 from ook.core import series as series_core
+from ook.core import taste as taste_core
 from ook.core.errors import OokError
 from ook.core.registry import plugin
-from ook.core.resolve import text_key
 from ook.core.results import Result
+from ook.core.taste import genre_key
 
 Length = Literal["short", "medium", "long"]
 
@@ -74,6 +79,9 @@ class Pick(Result):
     """True if it is the next book of a series you are partway through."""
     author_rating: float | None
     """Your average rating of its author's books, if you have read any."""
+    taste_fit: float | None
+    """How far above (or below) your usual you rate its genres and moods, on
+    average. None if none has two rated books behind it."""
     community_rating: float | None
     """Hardcover readers' average rating."""
     days_waiting: int | None
@@ -168,11 +176,14 @@ def pick(
         candidates.append(book)
 
     authors, average = _author_ratings()
+    rated = taste_core.rated_books()
+    tastes = (taste_core.scores("genre", rated), taste_core.scores("mood", rated))
     ranked = sorted(
-        (_ranked(book, next_up, followers, authors, average, today, moods, genres) for book in candidates),
+        (_ranked(book, next_up, followers, authors, average, tastes, today, moods, genres) for book in candidates),
         key=lambda p: (
             not p.next_in_series,
             -(p.author_rating if p.author_rating is not None else average),
+            -(p.taste_fit or 0),
             -(p.community_rating if p.community_rating is not None else -1),
             -(p.days_waiting if p.days_waiting is not None else -1),
             p.title,
@@ -191,12 +202,6 @@ def pick(
 
 def _split(value: str | None, normalise) -> list[str]:
     return [normalise(part.strip()) for part in (value or "").split(",") if part.strip()]
-
-
-def genre_key(name: str) -> str:
-    """A genre to compare by: letters and digits only, and British "-our"
-    spelt the American way, so humor finds Humour and color Colour."""
-    return text_key(name).replace("our", "or")
 
 
 def _length(pages: int) -> Length:
@@ -278,6 +283,7 @@ def _ranked(
     followers: dict[int, list[str]],
     authors: dict[str, tuple[float, int]],
     average: float,
+    tastes: tuple[taste_core.Scores, taste_core.Scores],
     today: date,
     moods: list[str],
     genres: list[str],
@@ -300,6 +306,12 @@ def _ranked(
         author_rating = round(rating, 2)
         books = "book" if count == 1 else "books"
         reasons.append(f"you rate {name} {author_rating:g} over {count} {books} (your average is {average:.2f})")
+
+    taste_fit, parts = taste_core.fit(book["genres"], book["moods"], *tastes)
+    if taste_fit is not None:
+        how = "fits your taste" if taste_fit >= 0 else "less your taste"
+        shown = ", ".join(f"{s.name} {s.difference:+.2f}" for s in parts[:3])
+        reasons.append(f"{how}: {shown}")
 
     if book["community_rating"] is not None:
         reasons.append(f"Hardcover readers rate it {book['community_rating']:.2f}")
@@ -328,6 +340,7 @@ def _ranked(
         ),
         next_in_series=bool(in_series),
         author_rating=author_rating,
+        taste_fit=taste_fit,
         community_rating=book["community_rating"],
         days_waiting=days,
     )
