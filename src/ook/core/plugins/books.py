@@ -278,11 +278,17 @@ def _find(title: str) -> int:
 
 # ------------------------------------------------------------------ parts
 
+#: Hardcover's reading formats, for an edition with no format of its own.
+_READING_FORMATS = {"Read": "Print", "Ebook": "Ebook", "Listened": "Audiobook"}
+
+
 def _edition_label(edition: dict | None) -> str | None:
     if not edition or not edition.get("hardcover_edition_id"):
         return None
     parts = [
-        edition.get("edition_format") or edition.get("reading_format") or "Unknown format",
+        edition.get("edition_format")
+        or _READING_FORMATS.get(edition.get("reading_format"))
+        or "Unknown format",
         edition.get("publisher"),
         str(edition["release_date"].year) if edition.get("release_date") else None,
     ]

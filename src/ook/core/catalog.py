@@ -35,6 +35,7 @@ PUBLIC_RELATIONS = (
     "book_contributors",
     "book_series",
     "book_identity",
+    "corrections",
 )
 
 #: Pipeline machinery. Queryable, but a wrong place to look for answers: the

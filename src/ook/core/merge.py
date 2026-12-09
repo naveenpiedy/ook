@@ -117,6 +117,12 @@ def _ordered(sites) -> list[str]:
     return [site for site in SITE_ORDER if site in set(sites)]
 
 
+def _sources(current: list[str], more: list[str]) -> list[str]:
+    """Sites in their usual order, with "correction" last when it is one."""
+    combined = set(current) | set(more)
+    return _ordered(combined) + (["correction"] if "correction" in combined else [])
+
+
 @dataclass
 class ReadEvent:
     """One read as one site recorded it."""
@@ -376,6 +382,9 @@ def merge_all() -> Merged:
         for row in db.query("SELECT * FROM hardcover_editions WHERE found")
     }
     fallbacks = {row["hardcover_book_id"]: row for row in db.query("SELECT * FROM metadata_fallbacks")}
+    corrections: dict[int, list[dict[str, Any]]] = {}
+    for row in db.query("SELECT * FROM corrections ORDER BY created_at"):
+        corrections.setdefault(row["book_id"], []).append(row)
     openlibrary_works = {
         row["hardcover_book_id"] or _local_id(row["lookup_key"]): row["openlibrary_work_id"]
         for row in db.query(
@@ -392,6 +401,11 @@ def merge_all() -> Merged:
                 statuses[row.source] = row.status
         dated = [event for row in rows for event in row.dated]
         status = merged_status(statuses, has_dated_read=bool(dated))
+        fixes = corrections.get(book_id, [])
+        # Status first: whether a read is still in progress depends on it.
+        for fix in fixes:
+            if fix["field"] == "status":
+                status = fix["value"]
 
         undated: dict[str, list[ReadEvent]] = {}
         for row in rows:
@@ -402,8 +416,20 @@ def merge_all() -> Merged:
         in_progress = [row.in_progress for row in rows if row.in_progress is not None]
         merged_reads = group_reads(dated, undated, in_progress, status, source_priority)
 
+        _correct_editions(merged_reads, fixes)
+        for fix in fixes:
+            # A corrected read or dnf says how the last read ended, too.
+            if fix["field"] == "status" and fix["value"] in ("read", "dnf"):
+                last = next((r for r in reversed(merged_reads) if r.status in ("read", "dnf")), None)
+                if last is not None:
+                    last.status = fix["value"]
+
         ratings = {site: _first(r.rating for r in rows if r.source == site) for site in SITE_ORDER}
         rating, rating_source = chosen_rating(ratings, rating_priority)
+        for fix in fixes:
+            if fix["field"] == "rating":
+                rating = float(fix["value"]) if fix["value"] is not None else None
+                rating_source = "correction"
         review_site = next(
             (site for site in rating_priority if any(r.review for r in rows if r.source == site)), None
         )
@@ -458,12 +484,12 @@ def merge_all() -> Merged:
             if read.edition is not None and read.status != "want":
                 entry = editions.setdefault(read.edition, _edition(read.edition, book_id, editions_meta))
                 entry["times_read"] += 1 if read.status in ("read", "dnf") else 0
-                entry["sources"] = _ordered(set(entry["sources"]) | set(read.edition_named_by))
+                entry["sources"] = _sources(entry["sources"], read.edition_named_by)
         for row in rows:
             if row.owned and row.edition is not None:
                 entry = editions.setdefault(row.edition, _edition(row.edition, book_id, editions_meta))
                 entry["owned"] = True
-                entry["sources"] = _ordered(set(entry["sources"]) | {row.source})
+                entry["sources"] = _sources(entry["sources"], [row.source])
 
         contributors.extend(_contributors(book_id, own, donor, rows, source_priority))
         series.extend(_series(book_id, own, donor, rows, source_priority))
@@ -483,6 +509,17 @@ def merge_all() -> Merged:
         conn.execute("ROLLBACK")
         raise
     return Merged(books=len(books), reads=len(reads), editions=len(editions))
+
+
+def _correct_editions(reads: list[MergedRead], fixes: list[dict[str, Any]]) -> None:
+    """Apply edition corrections: one for a single read beats one for all."""
+    everywhere = [fix for fix in fixes if fix["field"] == "edition" and fix["read_finished"] is None]
+    specific = {fix["read_finished"]: fix for fix in fixes if fix["field"] == "edition" and fix["read_finished"]}
+    for read in reads:
+        fix = specific.get(read.finished) or (everywhere[-1] if everywhere else None)
+        if fix is not None:
+            read.edition = int(fix["value"])
+            read.edition_named_by = ["correction"]
 
 
 def _first(values):

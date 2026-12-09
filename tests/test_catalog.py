@@ -22,8 +22,9 @@ def test_tables_list_the_public_ones_in_reading_order(conn):
     books = result.tables[0]
     assert books.name == "books" and books.kind == "table"
     assert "reads" in books.description
-    assert result.tables[-1].name == "book_identity"
-    assert result.tables[-1].kind == "view"
+    by_name = {t.name: t for t in result.tables}
+    assert by_name["book_identity"].kind == "view"
+    assert by_name["corrections"].kind == "table"
 
 
 def test_the_staging_tables_are_internal_once_there_is_a_library(conn):

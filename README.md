@@ -74,6 +74,17 @@ for those, export again and run `ook ingest`.
 every read and its edition, what each site says, and how each site's row was
 matched -- the quickest way to see why something merged as it did.
 
+When the sites disagree -- a book read on one and to-read on another, a
+different edition -- `ook disagreements` lists each with what the library
+chose and why, to fix on the sites. Or fix it in ook, where it survives
+re-imports and syncs:
+
+```console
+$ ook correct hogfather --edition hardcover --note "read the paperback"
+$ ook correct "importance of being earnest" --status read
+$ ook corrections
+```
+
 Then ask it things:
 
 ```console

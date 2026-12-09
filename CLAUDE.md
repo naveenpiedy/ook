@@ -39,6 +39,7 @@ real library without asking.
 | `src/ook/core/merge.py` | The merge rules, and rebuilding the library tables |
 | `src/ook/core/sync.py` | Fetching the Hardcover library through the API |
 | `src/ook/core/plugins/books.py` | The book card |
+| `src/ook/core/plugins/corrections.py` | disagreements, correct, corrections |
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
 | `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`; a test checks they match |
@@ -92,7 +93,8 @@ Specific to ook:
   SQL macro (a test checks).
 - **The library tables are derived.** `books`, `reads`, `editions`,
   `book_contributors` and `book_series` are rebuilt whole by `merge_all`;
-  never edit them in place, change the rules or the inputs instead.
+  never edit them in place, change the rules or the inputs instead. The
+  user's own fixes live in `corrections`, the one table nothing derives.
 - **Settings.** `OOK_SOURCE_PRIORITY` (edition tie-break) and
   `OOK_RATING_PRIORITY`, both read via `config`. `tests/conftest.py` keeps the
   developer's `.env` out of every test.
@@ -190,4 +192,13 @@ Work goes step by step: plan agreed first, pause after each step.
      book_id; merged book, each site's row and how it was matched, every
      read with its edition and which sites named it, editions, metadata
      with where it came from. Ambiguous titles list candidates, never guess.
+   - **Done (2026-12-09): `disagreements`, `correct`, `corrections`.**
+     disagreements lists status, rating, edition and date differences
+     between sites (missing only on request), each with what the merge
+     chose and which rule decided. Goodreads ratings count as different only
+     a whole star off (it rounds); StoryGraph/Hardcover at 0.5. correct
+     stores a status, rating or read edition in `corrections` (never derived,
+     never touched by import/sync), applied by the merge on top of its
+     rules; an edition can be an ISBN, a Hardcover edition id or a site
+     name. On the real library: 16 status, 17 edition, 0 rating, 0 date.
 8. A recommendation engine, after that.

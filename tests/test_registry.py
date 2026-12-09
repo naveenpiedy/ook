@@ -395,7 +395,10 @@ def test_exactly_these_builtins_are_offered_over_mcp():
     offered = {name: item.access for name, item in found.items() if item.mcp}
     assert offered == {
         "book": "read",
+        "correct": "write",
+        "corrections": "read",
         "describe_schema": "read",
+        "disagreements": "read",
         "overview": "read",
         "query": "read",
         "sync": "write",

@@ -341,6 +341,23 @@ CREATE TABLE IF NOT EXISTS metadata_fallbacks (
     checked_at              TIMESTAMP NOT NULL DEFAULT current_timestamp
 );
 
+-- ============================================================ corrections
+--
+-- Fixes the user has made in ook to what the sites say: a book's status or
+-- rating, or the edition of a read. Kept apart from everything derived, so
+-- re-imports and syncs never touch them, and applied by the merge on top of
+-- its rules. One correction per book, field and read.
+
+CREATE TABLE IF NOT EXISTS corrections (
+    correction_key VARCHAR PRIMARY KEY,
+    book_id        BIGINT NOT NULL,
+    field          VARCHAR NOT NULL,
+    read_finished  DATE,
+    value          VARCHAR,
+    note           VARCHAR,
+    created_at     TIMESTAMP NOT NULL DEFAULT current_timestamp
+);
+
 -- ============================================================ library
 --
 -- The merged library: what the staged rows from all three sites add up to.
@@ -675,7 +692,7 @@ COMMENT ON COLUMN books.subtitle IS 'Subtitle.';
 COMMENT ON COLUMN books.authors IS 'Authors, in credit order. Illustrators, translators, narrators and others are in book_contributors.';
 COMMENT ON COLUMN books.status IS 'Your status, merged: read, reading, paused, want (to read) or dnf (did not finish). The furthest along across the sites wins, except that a dnf on StoryGraph or Hardcover beats a Goodreads read, since Goodreads has no dnf.';
 COMMENT ON COLUMN books.my_rating IS 'Your rating out of 5, from the first site in OOK_RATING_PRIORITY that has one. NULL if unrated everywhere.';
-COMMENT ON COLUMN books.my_rating_source IS 'The site my_rating came from.';
+COMMENT ON COLUMN books.my_rating_source IS 'The site my_rating came from, or correction when you corrected it.';
 COMMENT ON COLUMN books.goodreads_rating IS 'Your Goodreads rating (whole stars).';
 COMMENT ON COLUMN books.storygraph_rating IS 'Your StoryGraph rating (quarter stars).';
 COMMENT ON COLUMN books.hardcover_rating IS 'Your Hardcover rating (half stars).';
@@ -717,7 +734,7 @@ COMMENT ON COLUMN reads.started IS 'When you started, if any site recorded it. G
 COMMENT ON COLUMN reads.finished IS 'When you finished or stopped. NULL for a read in progress or one no site dated.';
 COMMENT ON COLUMN reads.hardcover_edition_id IS 'The edition read, when known. Joins to editions.';
 COMMENT ON COLUMN reads.sources IS 'The sites that recorded this read.';
-COMMENT ON COLUMN reads.edition_named_by IS 'The sites that named the chosen edition.';
+COMMENT ON COLUMN reads.edition_named_by IS 'The sites that named the chosen edition, or [correction] when you corrected it.';
 
 COMMENT ON TABLE editions IS 'The editions you read or own, with Hardcover''s metadata. Editions the sites attach to books you have not read are left out: a to-read book has no edition.';
 COMMENT ON COLUMN editions.hardcover_edition_id IS 'Hardcover edition id. Joins to reads.';
@@ -761,3 +778,12 @@ COMMENT ON COLUMN staging_hardcover_reads.finished IS 'When you finished or stop
 COMMENT ON COLUMN staging_hardcover_reads.paused IS 'When you paused it, if you did.';
 COMMENT ON COLUMN staging_hardcover_reads.progress IS 'How far through you are, as a percentage.';
 COMMENT ON COLUMN staging_hardcover_reads.progress_pages IS 'How far through you are, in pages.';
+
+COMMENT ON TABLE corrections IS 'Your own fixes to what the sites say, applied by the merge on top of its rules and kept across re-imports and syncs: a book''s status or rating, or the edition of a read.';
+COMMENT ON COLUMN corrections.correction_key IS 'book_id, field and read together, one correction each.';
+COMMENT ON COLUMN corrections.book_id IS 'The book. Joins to books.book_id.';
+COMMENT ON COLUMN corrections.field IS 'What is corrected: status, rating or edition.';
+COMMENT ON COLUMN corrections.read_finished IS 'For an edition: the finish date of the read it applies to; NULL for every read of the book.';
+COMMENT ON COLUMN corrections.value IS 'The corrected value: a status, a rating out of 5 (NULL for unrated), or a Hardcover edition id.';
+COMMENT ON COLUMN corrections.note IS 'Why, if you said.';
+COMMENT ON COLUMN corrections.created_at IS 'When the correction was made.';

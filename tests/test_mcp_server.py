@@ -137,11 +137,11 @@ def with_extras():
 # ------------------------------------------------------------ what is offered
 
 #: Every built-in plugin a client can call.
-EXPOSED = ["book", "describe_schema", "overview", "query", "sync"]
+EXPOSED = ["book", "correct", "corrections", "describe_schema", "disagreements", "overview", "query", "sync"]
 
 #: What the tool list shows: the core read tools, every write tool, and the
 #: pair that finds and runs the rest.
-LISTED = ["describe_schema", "overview", "query", "sync", "search_tools", "call_tool"]
+LISTED = ["correct", "describe_schema", "overview", "query", "sync", "search_tools", "call_tool"]
 
 
 def test_the_listing_holds_the_core_and_write_tools_and_search(library, output_dir):
@@ -479,3 +479,13 @@ def test_the_book_card_over_mcp(library, output_dir):
     result = run(_call(serve(library, output_dir), "call_tool", {"name": "book", "arguments": {"which": "mort"}}))
     assert not result.is_error, _text(result)
     assert result.structured_content["title"] == "Mort"
+
+
+def test_search_finds_where_the_sites_disagree(library, output_dir):
+    result = run(_call(serve(library, output_dir), "search_tools", {"query": "where do goodreads and storygraph disagree"}))
+    assert "### disagreements" in _text(result)
+
+
+def test_correct_is_listed_as_a_local_write(library, output_dir):
+    correct = run(_tools(serve(library, output_dir)))["correct"].annotations
+    assert (correct.read_only_hint, correct.destructive_hint, correct.open_world_hint) == (False, False, False)
