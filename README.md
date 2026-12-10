@@ -7,7 +7,7 @@
 Query, analyse and explore your reading -- from Goodreads, StoryGraph and
 Hardcover at once -- from a CLI, or from an AI assistant over MCP. Both call
 the same functions, so neither can drift from the other. Named after the
-Librarian of Unseen University.
+Librarian of Unseen University ([why](#the-name)).
 
 Three sites tracking one reading life drift apart: a book read on one is
 still to-read on another, each picked a different edition, the ratings use
@@ -18,7 +18,7 @@ they got wrong.
 > **Status: in use.** Import, matching, merging, metadata and covers, sync
 > from Hardcover, the book card, disagreements and corrections, statistics,
 > series, picks, taste, a year-in-review page, the to-read export and the MCP
-> server all work, covered by ~710 tests that never touch the network.
+> server all work, covered by tests that never touch the network.
 
 ## Install
 
@@ -27,13 +27,17 @@ working on it, install it as a tool straight from GitHub, which gives you
 `ook` and `ook-mcp` in every terminal:
 
 ```bash
-uv tool install "ook[mcp] @ git+https://github.com/naveenpiedy/ook"
+uv tool install "project-ook[mcp]"
 ```
+
+The package is `project-ook`, as `ook` was taken on PyPI; the commands are
+still `ook` and `ook-mcp`. For the latest from GitHub instead:
+`uv tool install "project-ook[mcp] @ git+https://github.com/naveenpiedy/ook"`.
 
 Installed this way, your library, its `.env` and the `output/` folder for
 pages and exports live in a per-user folder -- `%LOCALAPPDATA%\ook` on
 Windows, `~/Library/Application Support/ook` on macOS, `~/.local/share/ook`
-on Linux -- and `uv tool upgrade ook` updates it. To work on ook itself,
+on Linux -- and `uv tool upgrade project-ook` updates it. To work on ook itself,
 clone it:
 
 ```bash
@@ -122,6 +126,41 @@ $ ook overview
 $ ook book hogfather
 $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 'read' GROUP BY 1 ORDER BY 2 DESC"
 ```
+
+## What it looks like
+
+The maintainer's own library, as ook shows it. What to read next, with the
+reasons for each pick (`ook pick --mood funny`, first of two):
+
+```console
+$ ook pick --mood funny --limit 2
+To read        59
+Matched        28
+Unreleased     2
+Held back      16
+...
+Picks
+-- 1 --
+Title             Carpe Jugulum
+Author            Terry Pratchett
+Pages             416
+Series            Discworld #23
+Reasons           next in Discworld - Witches (you have read 5 of 6), you rate Terry
+                  Pratchett 4.66 over 20 books (your average is 4.18), fits your
+                  taste: Discworld +0.23, Science Fiction +0.22, Humor +0.22,
+                  Hardcover readers rate it 4.04, on your list 2 years
+Moods             funny
+Genres            Fantasy, Science Fiction, General
+Next in series    yes
+Community rating  4.04
+...
+```
+
+And the top of a year-in-review page (`ook year-in-review --year 2026`),
+which goes on to every cover, highlights, ratings, authors, genres and
+series:
+
+![The top of a year-in-review page: 14 books, 5,454 pages, an average rating of 3.98, and books finished month by month.](docs/images/year-in-review.png)
 
 ## What it does
 
@@ -245,6 +284,15 @@ made-up files that reproduce each site's quirks, written by
 `tests/make_fixtures.py`. The docs are tested too: every query in
 [the cookbook](docs/cookbook.md) is run, and each page must name every
 command, tool, prompt and table it covers.
+
+## The name
+
+ook is named after the Librarian of Unseen University, in Terry Pratchett's
+Discworld novels: a wizard turned into an orangutan by a magical accident,
+who refused to be turned back, since the new shape was better for reaching
+high shelves. He keeps the most dangerous library on the Disc in order, and
+says only "ook" -- which, depending on how it is said, means almost
+anything. A tool for keeping your own books in order seemed his business.
 
 ## Attribution and affiliation
 

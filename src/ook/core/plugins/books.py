@@ -59,7 +59,8 @@ class ReadEntry(Result):
     finished: date | None
     """When you finished or stopped."""
     days: int | None
-    """Days from start to finish, when both are known."""
+    """Days it took, counting the day started and the day finished, as
+    stats' pace does: a book started and finished on one day took 1."""
     edition: str | None
     """The edition read, when known: format, publisher, year."""
     hardcover_edition_id: int | None
@@ -351,7 +352,7 @@ def _reads(book_id: int) -> list[ReadEntry]:
             status=row["status"],
             started=row["started"],
             finished=row["finished"],
-            days=(row["finished"] - row["started"]).days if row["started"] and row["finished"] else None,
+            days=(row["finished"] - row["started"]).days + 1 if row["started"] and row["finished"] else None,
             edition=_edition_label(row),
             hardcover_edition_id=row["hardcover_edition_id"],
             recorded_by=list(row["sources"]),

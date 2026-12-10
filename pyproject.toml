@@ -1,5 +1,5 @@
 [project]
-name = "ook"
+name = "project-ook"
 version = "0.1.0"
 description = "Query, analyse and explore your reading from Goodreads, StoryGraph and Hardcover."
 readme = "README.md"

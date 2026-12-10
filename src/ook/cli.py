@@ -91,7 +91,7 @@ def _root(
         typer.Option(
             "--db",
             metavar="PATH",
-            help="Database file to use. Defaults to data/ook.duckdb in this checkout.",
+            help="Library file to use. Defaults to OOK_DB, else data/ook.duckdb in a checkout, or ook.duckdb in the per-user data folder when installed.",
         ),
     ] = None,
     version: Annotated[
@@ -468,9 +468,19 @@ def _format(value: Any) -> str:
         return ", ".join(_format(item) for item in value) if value else "[dim]-[/dim]"
     if isinstance(value, dict) and value:
         # A small record inside a cell, such as a breakdown's name and count:
-        # its first value names it, and the rest qualify it.
-        first, *rest = (_format(item) for item in value.values())
-        return f"{first} ({', '.join(rest)})" if rest else first
+        # its first value names it, and the rest qualify it. One qualifier
+        # reads plainly -- "paperback (12)" -- but several unlabelled numbers
+        # do not, so past one each says what it is.
+        first, *rest = value.items()
+        name = _format(first[1])
+        # An empty qualifier says nothing; in a labelled list it only adds noise.
+        rest = [(key, item) for key, item in rest if item is not None] if len(rest) > 1 else rest
+        if not rest:
+            return name
+        if len(rest) == 1:
+            return f"{name} ({_format(rest[0][1])})"
+        labelled = ", ".join(f"{escape(key.replace('_', ' '))} {_format(item)}" for key, item in rest)
+        return f"{name} ({labelled})"
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     return escape(str(value))

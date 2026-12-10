@@ -134,7 +134,10 @@ then whatever has waited longest.
 - **Genres** match as part of a name, so fantasy finds High Fantasy, and
   humor finds Humour.
 - **Length**: short is under 250 pages, medium 250 to 450, long over 450.
-- A book not yet published is never picked, nor a later book of a series
+- A book not yet published is never picked -- one Hardcover lists with no
+  release date, like an unannounced "Untitled", counts as not yet published,
+  but a book with no Hardcover data at all counts as out -- nor a later book
+  of a series
   while an earlier one is on your list too -- whatever the filters, so asking
   for something dark never hands you the third book of a trilogy -- unless
   it is the next book of a series you are already reading.

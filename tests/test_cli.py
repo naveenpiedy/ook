@@ -255,6 +255,17 @@ def test_lists_render_comma_separated():
     assert _format(["Horror", "Mystery"]) == "Horror, Mystery"
 
 
+def test_a_record_in_a_cell_labels_its_numbers_when_there_are_several():
+    assert _format({"format": "paperback", "reads": 12}) == "paperback (12)"
+    assert _format({"name": "Terry Pratchett", "books": 2, "average": 4.88}) == (
+        "Terry Pratchett (books 2, average 4.88)"
+    )
+    # Empty qualifiers are left out of a labelled list.
+    assert _format({"name": "Small Gods", "position": 13.0, "status": None, "released": True}) == (
+        "Small Gods (position 13.0, released yes)"
+    )
+
+
 def test_booleans_read_as_words():
     assert _format(True) == "yes"
     assert _format(False) == "no"

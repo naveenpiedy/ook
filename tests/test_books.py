@@ -68,7 +68,7 @@ def test_the_card_shows_each_sites_view(library):
 
 def test_the_card_shows_every_read_and_its_edition(library):
     [read] = book("Mort").reads
-    assert (read.started, read.finished, read.days) == (D("2024-03-02"), D("2024-03-10"), 8)
+    assert (read.started, read.finished, read.days) == (D("2024-03-02"), D("2024-03-10"), 9)  # both days count, as in stats
     assert read.edition == "Paperback, Corgi, 1987"
     assert read.recorded_by == ["goodreads", "storygraph", "hardcover"]
     assert read.edition_named_by == ["goodreads", "storygraph", "hardcover"]

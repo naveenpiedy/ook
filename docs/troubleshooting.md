@@ -131,7 +131,8 @@ list itself is wrong, it can be edited on Hardcover.
 
 ### A book is missing from `pick`
 
-`pick` reports what it left out: books not yet published, later books of a
+`pick` reports what it left out: books Hardcover has as not yet published
+(including any it lists with no release date), later books of a
 series held back behind an earlier one on your list, and books with no moods
 or pages when you filter on those. A book you expected may be one of them;
 `ook series --name ...` says where a series stands.
