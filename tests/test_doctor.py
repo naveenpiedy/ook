@@ -154,7 +154,7 @@ def test_an_output_folder_not_made_yet_is_fine(nowhere):
 def test_missing_mcp_dependencies_are_only_information(nowhere, monkeypatch):
     monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda name: None)
     [mcp] = checks(doctor.diagnose(), "mcp")
-    assert mcp.status == "info" and "ook[mcp]" in mcp.fix
+    assert mcp.status == "info" and "project-ook[mcp]" in mcp.fix
 
 
 def test_a_plugin_folder_that_is_not_there_warns(nowhere, tmp_path, monkeypatch):

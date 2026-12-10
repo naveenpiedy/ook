@@ -350,14 +350,14 @@ def prepare_database(database: Path) -> str | None:
 
 def _package_version() -> str | None:
     try:
-        return version("ook")
+        return version("project-ook")
     except PackageNotFoundError:
         return None
 
 
 _MISSING_EXTRA = (
     "The MCP server needs the optional mcp dependencies. Install them with: "
-    "pip install 'ook[mcp]'  (or: uv sync --extra mcp)"
+    "uv tool install 'project-ook[mcp]'  (or, in a checkout: uv sync --extra mcp)"
 )
 
 
@@ -366,7 +366,7 @@ _MISSING_EXTRA = (
 def _serve(
     database: Annotated[
         Path | None,
-        typer.Option("--db", metavar="PATH", help="Library to serve. Defaults to OOK_DB, or data/ook.duckdb in this checkout."),
+        typer.Option("--db", metavar="PATH", help="Library to serve. Defaults to OOK_DB, else data/ook.duckdb in a checkout, or the per-user data folder when installed."),
     ] = None,
     read_only: Annotated[
         bool,

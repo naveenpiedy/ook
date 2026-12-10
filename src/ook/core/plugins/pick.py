@@ -15,7 +15,12 @@ it ranks where it does. In order:
 4. **What Hardcover's readers rate it.**
 5. **How long it has waited**: the longest first, as the last tie-break.
 
-A book not yet published is never picked, and neither is a later book of a
+A book not yet published is never picked -- one Hardcover knows with no
+release date, such as an unannounced "Untitled", counts as not yet
+published -- but a book with no Hardcover data at all, never looked up or
+never found, counts as published: nothing says otherwise, and a reader
+without a Hardcover token would otherwise be offered nothing. Nor is a
+later book of a
 series while an earlier one, published, is also on the to-read list: The
 Return of the King waits for The Fellowship of the Ring, and the earlier
 book's reasons name what follows it. That holds whatever the filters, so a
@@ -98,7 +103,7 @@ class Picks(Result):
     matched: int
     """Of those, books published and matching every filter."""
     unreleased: int
-    """To-read books not published yet, never picked."""
+    """To-read books Hardcover has as not published yet, never picked."""
     held_back: int
     """To-read books waiting behind an earlier book of their series that is
     also on the list."""
@@ -148,11 +153,11 @@ def pick(
     today = date.today()
     wanted = db.query(
         "SELECT book_id, title, authors, pages, genres, moods, community_rating, "
-        "date_added, release_date, release_year, series, series_position "
+        "date_added, release_date, release_year, series, series_position, metadata_source "
         "FROM books WHERE status = 'want' ORDER BY book_id"
     )
     _check_known(moods, genres, wanted)
-    published = [b for b in wanted if series_core.released(b, today)]
+    published = [b for b in wanted if _published(b, today)]
     next_up = _series_next()
     held, followers = _held_back(published, next_up)
 
@@ -209,6 +214,16 @@ def _length(pages: int) -> Length:
         return "short"
     return "long" if pages > LONG_OVER else "medium"
 
+
+
+def _published(book: dict[str, Any], today: date) -> bool:
+    """Whether a to-read book is out, as far as anything knows.
+
+    A book with no Hardcover data at all ("sites": not looked up, or not
+    found) has no release date because nobody asked, not because it is
+    unannounced, so it counts as out.
+    """
+    return book["metadata_source"] == "sites" or series_core.released(book, today)
 
 def _check_known(moods: list[str], genres: list[str], wanted: list[dict[str, Any]]) -> None:
     """Refuse a mood or genre no to-read book has, saying which there are."""
@@ -341,7 +356,7 @@ def _ranked(
         next_in_series=bool(in_series),
         author_rating=author_rating,
         taste_fit=taste_fit,
-        community_rating=book["community_rating"],
+        community_rating=round(book["community_rating"], 2) if book["community_rating"] is not None else None,
         days_waiting=days,
     )
 

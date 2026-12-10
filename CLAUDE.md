@@ -12,7 +12,7 @@ repo.
 
 ```bash
 uv sync                          # includes dev deps (pytest)
-uv run pytest                    # ~710 tests, ~2-3 minutes, no network
+uv run pytest                    # ~730 tests, ~2-3 minutes, no network
 uv run ruff check                # lint, as CI runs it
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
@@ -145,7 +145,17 @@ Specific to ook:
 
 ## Repository
 
-github.com/naveenpiedy/ook. CI (`.github/workflows/tests.yml`) runs the
+github.com/naveenpiedy/ook, public, published on PyPI as `project-ook`
+(plain `ook` is another project there; the module and commands stay `ook`).
+
+**Releasing**: bump the version in `pyproject.toml` and `manifest.json`
+(a test keeps them equal), move the changelog's notes under it, merge, then
+publish a GitHub release tagged `v<version>` with the changelog's notes and
+the self-contained `.mcpb` attached. `.github/workflows/release.yml` checks
+the tag against the version, runs the tests and publishes to PyPI through
+trusted publishing (the `pypi` environment; no token is stored).
+
+CI (`.github/workflows/tests.yml`) runs the
 tests on Ubuntu for Python 3.11-3.14 and on Windows and macOS for 3.14, and
 `ruff check` (rules in `pyproject.toml`), on every push to `main` and every
 pull request. Dependabot raises security alerts and
@@ -263,7 +273,9 @@ them, so a change can respect or deliberately revisit them.
   them), then Hardcover readers' rating, then longest waiting. Moods must
   all match; a genre matches as part of a name, "-our" folded to "-or";
   short is under 250 pages, long over 450; unpublished books are never
-  picked. A later book of its main series waits while an earlier published
+  picked, but a book with no Hardcover data at all (metadata_source
+  "sites") counts as published, so a reader without a token is offered
+  something. A later book of its main series waits while an earlier published
   one is on the to-read list, whatever the filters, Discworld included,
   unless it is next in a series in progress; the earlier book's reasons
   name what follows it.

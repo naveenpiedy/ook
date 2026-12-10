@@ -259,7 +259,7 @@ def _mcp() -> Check:
     return Check(
         area="mcp", status="info",
         detail="The MCP server's optional dependencies are not installed: ook-mcp cannot run.",
-        fix='Only needed for an AI assistant: uv tool install "ook[mcp] @ git+https://github.com/naveenpiedy/ook", '
+        fix='Only needed for an AI assistant: uv tool install "project-ook[mcp]", '
             "or uv sync --extra mcp in a checkout.",
     )
 

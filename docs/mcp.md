@@ -8,15 +8,23 @@ ingest`, `resolve`, `enrich`): the server serves it, and does not import.
 
 ## Installing
 
-The server needs the optional `mcp` dependencies. Installed as a uv tool, as
-the README suggests, ook has them already:
+The server needs the optional `mcp` dependencies. Installed as the README
+suggests, with the `mcp` extra, ook has them already and `ook-mcp` is on
+your path:
+
+```bash
+uv tool install "project-ook[mcp]"
+```
+
+Working on ook from a checkout, `uv sync` installs them along with the
+development tools, and the command is `uv run ook-mcp`. To have the
+checkout's `ook-mcp` everywhere, install it as an editable tool:
 
 ```bash
 uv tool install --editable . --with "fastmcp>=4.1.2,<5"
 ```
 
-Inside the checkout instead, `uv sync --extra mcp`, and the command is `uv
-run ook-mcp`.
+`ook doctor` says whether the dependencies are there.
 
 ### Claude Desktop
 

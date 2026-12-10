@@ -99,6 +99,14 @@ def test_an_unpublished_book_is_never_picked(shelf):
     assert "Untitled Sequel" not in titles(pick(mood="funny", limit=10))
 
 
+def test_a_book_with_no_hardcover_data_counts_as_published(shelf):
+    """Not looked up, so no date: nothing says it is unannounced."""
+    shelf.execute("UPDATE books SET metadata_source = 'sites' WHERE book_id = 961")
+    result = pick(limit=10)
+    assert "Untitled Sequel" in titles(result)
+    assert result.unreleased == 0
+
+
 def test_limit(shelf):
     assert len(pick(limit=2).picks) == 2
 

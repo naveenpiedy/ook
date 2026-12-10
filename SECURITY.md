@@ -8,7 +8,7 @@ not in a public issue. You should hear back within a week. Once a fix is
 out, the advisory is published with credit to you, unless you would rather
 not be named.
 
-Only the latest release on `main` gets fixes.
+Only the latest release gets fixes.
 
 ## What ook protects
 
@@ -23,7 +23,9 @@ guarding, and these are the places a weakness would matter:
   and cannot read or write files; tools that change anything are always
   listed by name so a client can ask before running them; and any file a
   tool writes is confined to the output folder. `OOK_MCP_READ_ONLY=true`
-  offers no tool that changes anything.
+  offers no tool that changes anything. (Run from your own shell, `ook
+  query` keeps DuckDB's access to your files, as you have it anyway; the
+  restriction is for the assistant.)
 - **`OOK_PLUGIN_PATH`** loads Python code from the folders it names, with
   your permissions. Only point it at code you trust, exactly as you would
   with any Python package you install.
