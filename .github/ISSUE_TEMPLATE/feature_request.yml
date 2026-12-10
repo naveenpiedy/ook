@@ -1,0 +1,20 @@
+name: Idea or feature request
+description: Something ook could do, or do differently.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ook's merge rules, matching and rankings are deliberate decisions (see CLAUDE.md and the docs), so a change to one starts as a conversation here.
+  - type: textarea
+    id: want
+    attributes:
+      label: What you would like to do
+      description: The question you want answered, or the job you want done -- not only the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What happens now
+      description: How you do it today, if you can, and where that falls short.

@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 
 import pytest
-from conftest import EXPORTS, GOODREADS, HARDCOVER, STORYGRAPH
+from conftest import FIXTURES, GOODREADS, HARDCOVER, STORYGRAPH
 
 from ook.core import db, ingest
 from ook.core.ingest import ExportFormatError, ingest_file
@@ -351,5 +350,8 @@ def test_fixtures_are_what_make_fixtures_writes(tmp_path, monkeypatch):
 
     monkeypatch.setattr(make_fixtures, "FIXTURES", tmp_path)
     make_fixtures.main()
-    for export in EXPORTS:
-        assert (tmp_path / export.name).read_bytes() == export.read_bytes(), export.name
+    written = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*.csv"))
+    checked_in = sorted(p.relative_to(FIXTURES) for p in FIXTURES.rglob("*.csv"))
+    assert written == checked_in
+    for name in written:
+        assert (tmp_path / name).read_bytes() == (FIXTURES / name).read_bytes(), name

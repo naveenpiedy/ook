@@ -249,11 +249,11 @@ def _months(review: Review) -> str:
     counts = [review.months[m].reads if m in review.months else 0 for m in range(1, 13)]
     dnfs = [review.months[m].dnfs if m in review.months else 0 for m in range(1, 13)]
     pages = [review.months[m].pages if m in review.months else 0 for m in range(1, 13)]
-    top = max(max(c + d for c, d in zip(counts, dnfs)), 1)
+    top = max(max(c + d for c, d in zip(counts, dnfs, strict=False)), 1)
     width, height, base = 720, 200, 160
     step = width / 12
     bars = []
-    for i, (books, gave_up, p) in enumerate(zip(counts, dnfs, pages)):
+    for i, (books, gave_up, p) in enumerate(zip(counts, dnfs, pages, strict=False)):
         x = i * step + step * 0.2
         w = step * 0.6
         h = books / top * (base - 30)

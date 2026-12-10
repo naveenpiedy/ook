@@ -70,7 +70,8 @@ Desktop extension's settings too, which keep their own copy.
 Hardcover (or Open Library) kept failing or rate limiting. ook keeps to about
 one request a second and backs off when asked to, so this is usually an
 outage. Everything fetched so far is saved: run the command again later and
-it carries on.
+it carries on. Hardcover also allows 5,000 requests a day; a first `resolve`
+or `enrich` of a very large library that runs into it finishes the next day.
 
 ### Rows left unplaced
 
@@ -154,7 +155,8 @@ Install them: `uv sync --extra mcp` in the checkout, or install the uv tool
 
 ### A tool will not write a file where it was asked
 
-Files from the assistant go only into the output folder, `data/output/`. Give
+Files from the assistant go only into the output folder, `output/` beside
+the library (`data/output/` in the checkout). Give
 a path inside it, such as `pages/2026.html`; an absolute path, or one
 climbing out of it, is refused.
 

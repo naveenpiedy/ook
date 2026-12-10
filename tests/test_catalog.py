@@ -11,7 +11,6 @@ from ook.core.errors import NoResultError
 from ook.core.ingest import ingest_file
 from ook.core.plugins.explore import describe_schema
 
-
 # ------------------------------------------------------------------- tables
 
 def test_tables_list_the_public_ones_in_reading_order(conn):

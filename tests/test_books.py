@@ -7,7 +7,6 @@ from datetime import date
 import pytest
 from test_merge import library  # noqa: F401 -- the merged, enriched fixture library
 
-from ook.core import db
 from ook.core.errors import NoResultError
 from ook.core.plugins.books import AmbiguousBookError, book
 

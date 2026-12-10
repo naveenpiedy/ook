@@ -101,7 +101,8 @@ they run for minutes, need your exports, and are yours to start.
 - **Tools that change something are always listed by name**, and `call_tool`
   refuses them: your client decides whether to ask you first from the tool's
   own description, which a call through the proxy would hide.
-- **Files go only into the output folder** (`data/output/` in the checkout).
+- **Files go only into the output folder**, `output/` beside the library
+  (`data/output/` in the checkout).
   A path a tool is given is taken inside it; an absolute path, or one
   climbing out with `..` or a link, is refused.
 - **Errors explain themselves; anything unexpected is reported plainly**,

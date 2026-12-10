@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import duckdb
 import pytest
+from conftest import EXPORTS
 from pydantic import ValidationError
 
-from conftest import EXPORTS
 from ook.core import db, registry
 from ook.core.errors import OokError
 from ook.core.ingest import ingest_file

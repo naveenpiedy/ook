@@ -51,9 +51,20 @@ in the README. `ingest`, `resolve`, `enrich` and `sync` all merge when they
 finish, so run `ook merge` yourself only after changing `OOK_RATING_PRIORITY`
 or `OOK_SOURCE_PRIORITY`. It needs no network.
 
-`resolve`, `enrich` and `sync` need `HARDCOVER_API_TOKEN` in `.env`. They keep
+`resolve`, `enrich` and `sync` need `HARDCOVER_API_TOKEN` in `.env`, from a
+free Hardcover account, whichever sites you track your reading on. They keep
 to about one request a second, and everything fetched is saved as it
-arrives, so an interrupted run carries on where it stopped.
+arrives, so an interrupted run carries on where it stopped. Lookups are
+batched, so even a library of a few thousand books stays inside Hardcover's
+5,000 requests a day.
+
+Without a token, `ingest` and `merge` still give you a library: rows from
+different sites are matched to each other by title and author, and statuses,
+ratings, reads, `stats` and `query` work. Covers, descriptions, genres, moods
+and series -- and `series`, `pick` and `taste`, which build on them -- wait
+for `resolve` and `enrich`. Rows match best when your library is on
+Hardcover too, since `resolve` looks there first: if you use only Goodreads
+or StoryGraph, consider importing that export into Hardcover once.
 
 ## Keeping it current
 
@@ -166,7 +177,8 @@ as a DNF and nothing else, since how far it got is unknown.
 $ ook year-in-review --year 2026
 ```
 
-writes `year-in-review-2026.html` to the output folder (`data/output/`), or
+writes `year-in-review-2026.html` to the output folder (`output/` beside
+your library, so `data/output/` in the checkout), or
 wherever `--output` says: the year in numbers against the year before, books
 month by month, every cover in the order you finished them, highlights --
 highest and lowest rated, longest, fastest, where you and Hardcover's

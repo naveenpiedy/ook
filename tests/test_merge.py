@@ -5,8 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from conftest import EXPORTS
-from test_resolve import EDITIONS, FakeHardcover, FakeOpenLibrary
+from test_resolve import FakeHardcover, FakeOpenLibrary
 
 from ook import config
 from ook.core import db, merge
@@ -20,7 +19,6 @@ from ook.core.hardcover import (
     SeriesDetails,
     SeriesEntry,
 )
-from ook.core.ingest import ingest_file
 from ook.core.merge import ReadEvent, chosen_edition, chosen_rating, group_reads, merged_status
 from ook.core.openlibrary import Work
 from ook.core.resolve import match_hardcover_library, resolve_all

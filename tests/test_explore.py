@@ -16,7 +16,6 @@ from ook.core import registry
 from ook.core.ingest import ingest_file
 from ook.core.plugins.explore import overview
 
-
 # ---------------------------------------------------------------- overview
 
 def test_overview_works_on_an_empty_database(empty_conn):

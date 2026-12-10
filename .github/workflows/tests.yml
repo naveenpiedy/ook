@@ -17,10 +17,12 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13", "3.14"]
-        # The library's owner runs it on Windows, where paths, line endings
-        # and file locking differ: one Windows job catches those.
+        # Windows and macOS differ in paths, line endings, file locking and
+        # per-user folders: one job on each newest Python catches those.
         include:
           - os: windows-latest
+            python-version: "3.14"
+          - os: macos-latest
             python-version: "3.14"
     steps:
       - uses: actions/checkout@v7
@@ -31,3 +33,13 @@ jobs:
       - run: uv sync --locked
       # No test touches the network or needs a token.
       - run: uv run pytest
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check

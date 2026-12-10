@@ -18,11 +18,13 @@ from typing import Any
 
 import requests
 
+from ook import __version__
 from ook.core.errors import OokError
 
-#: Identifies ook to the services it calls, as both ask clients to. Generic
-#: on purpose: it names the tool, not the person running it.
-USER_AGENT = "ook/0.1 (personal reading library; Python requests)"
+#: Identifies ook to the services it calls, as both ask clients to, with
+#: where to find out more. Generic on purpose: it names the tool, not the
+#: person running it.
+USER_AGENT = f"ook/{__version__} (+https://github.com/naveenpiedy/ook)"
 
 #: Statuses worth another try: rate limited, or the server having a bad
 #: moment. Everything else is an answer, even when it is an unwelcome one.

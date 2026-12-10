@@ -6,8 +6,8 @@ import json
 import time
 
 import pytest
-
 from conftest import EXPORTS
+
 from ook.core import db, querying
 from ook.core.ingest import ingest_file
 from ook.core.plugins.explore import query
@@ -17,7 +17,6 @@ from ook.core.querying import (
     require_single_select,
     run_select,
 )
-
 
 # --------------------------------------------------------- one SELECT only
 
