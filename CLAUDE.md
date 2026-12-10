@@ -62,7 +62,7 @@ a library built from `tests/fixtures/` with `OOK_DB` pointing elsewhere.
 | `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`, and `fixtures/international/` (other scripts, accents, suffixes); a test checks they match |
 | `docs/*.md` | CLI guide, MCP guide, cookbook, data model, troubleshooting; `test_docs.py` checks each names what it covers |
 | `docs/cookbook.md` | Query recipes; `test_cookbook.py` runs every one on the fixture library |
-| `docs/images/banner.html` | The README banner: an AI-generated illustration (`banner-art.jpg`, MiniMax H3) with the title and query card laid over it; how to redraw is in the file |
+| `docs/images/banner.html` | The README banner: an AI-generated illustration (`banner-art.jpg`, MOSS-Image) with the title and query card laid over it; how to redraw is in the file |
 
 ## Rules the code depends on
 

@@ -252,7 +252,7 @@ The name is the Librarian's word; ook is not affiliated with the Discworld
 or its publishers.
 
 The banner's illustration (`docs/images/banner-art.jpg`) is AI-generated,
-made with MiniMax H3; the title and query card over it are drawn by
+made with MOSS-Image; the title and query card over it are drawn by
 `docs/images/banner.html`, and the query's results are made up.
 
 ## License

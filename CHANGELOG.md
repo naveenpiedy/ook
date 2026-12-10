@@ -24,6 +24,7 @@ change how the library is built, and says so here.
 - The User-Agent sent to Hardcover and Open Library names the version and
   links to the project.
 - Requires DuckDB 2.0 or later, which the code already relied on.
+- A new banner illustration, made with MOSS-Image.
 - Tables too wide for the terminal are shown row by row, each as a list of
   fields, instead of squeezed into columns a few characters wide; a table
   that fits only when squeezed wraps between words rather than cutting one.

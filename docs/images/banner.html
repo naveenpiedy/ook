@@ -2,7 +2,10 @@
 <!--
   Source of docs/images/banner.jpg: the illustration (banner-art.jpg) with the
   title, tagline and query card laid over it, so the words stay crisp and can
-  change without redrawing the picture. To redraw, from this folder:
+  change without redrawing the picture. The illustration is AI-generated,
+  made with MOSS-Image at 2000 x 1124, the model's garbled lettering on the
+  cards and papers painted out, and shrunk to 1600 x 898; that full-size
+  copy, banner-art-original.png, is gitignored. To redraw, from this folder:
 
     msedge --headless=new --hide-scrollbars --force-device-scale-factor=2
            --window-size=1600,898 --screenshot=banner-2x.png banner.html
@@ -29,7 +32,7 @@
   html, body { width: 1600px; height: 898px; overflow: hidden; }
   body {
     position: relative;
-    background: #f1f0ec url("banner-art.jpg") no-repeat 0 0 / 1600px 898px;
+    background: #fffefb url("banner-art.jpg") no-repeat 0 0 / 1600px 898px;
   }
 
   .words { position: absolute; left: 92px; top: 92px; }
