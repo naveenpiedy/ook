@@ -18,11 +18,23 @@ they got wrong.
 > **Status: in use.** Import, matching, merging, metadata and covers, sync
 > from Hardcover, the book card, disagreements and corrections, statistics,
 > series, picks, taste, a year-in-review page, the to-read export and the MCP
-> server all work, covered by ~690 tests that never touch the network.
+> server all work, covered by ~710 tests that never touch the network.
 
 ## Install
 
-Needs Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+Needs Python 3.11+ and [uv](https://docs.astral.sh/uv/). To use ook without
+working on it, install it as a tool straight from GitHub, which gives you
+`ook` and `ook-mcp` in every terminal:
+
+```bash
+uv tool install "ook[mcp] @ git+https://github.com/naveenpiedy/ook"
+```
+
+Installed this way, your library, its `.env` and the `output/` folder for
+pages and exports live in a per-user folder -- `%LOCALAPPDATA%\ook` on
+Windows, `~/Library/Application Support/ook` on macOS, `~/.local/share/ook`
+on Linux -- and `uv tool upgrade ook` updates it. To work on ook itself,
+clone it:
 
 ```bash
 git clone https://github.com/naveenpiedy/ook
@@ -41,9 +53,29 @@ uv tool install --editable . --with "fastmcp>=4.1.2,<5"
 Run from anywhere, ook still uses the library in this checkout's `data/`
 folder, and reads this checkout's `.env` unless a nearer one is found.
 
-You also need a free [Hardcover](https://hardcover.app) API token, from your
-Hardcover account's API settings page. Copy `.env.example` to `.env` and put
-it there.
+## What you need
+
+- **An export from at least one of the sites** -- Goodreads, StoryGraph or
+  Hardcover. One is enough; more are merged.
+- **A free [Hardcover](https://hardcover.app) account and its API token**,
+  even if you track your reading elsewhere. Hardcover is what ook asks which
+  book each row is, and where descriptions, covers, genres, moods and series
+  come from. Copy the token from your Hardcover account's API settings page,
+  copy `.env.example` to `.env`, and put it there. Tokens expire: when
+  Hardcover rejects one, copy a fresh one.
+- **Ideally, your library on Hardcover too.** Rows are matched against your
+  own Hardcover library first, which places nearly everything; without it,
+  ook falls back to ISBNs, then Hardcover's search, then Open Library, and
+  leaves anything uncertain unplaced rather than guessing. If you use only
+  Goodreads or StoryGraph, importing that export into Hardcover once (in
+  Hardcover's settings), then bringing your Hardcover library into ook with
+  its export or `ook sync`, gives the best matches.
+
+Without a token you can still `ook ingest` and `ook merge`: the sites' rows
+are matched to each other by title and author, and statuses, ratings, reads,
+`stats` and `query` all work. What needs Hardcover -- covers, descriptions,
+genres, moods, series, and the `series`, `pick` and `taste` that build on
+them -- stays empty until you run `ook resolve` and `ook enrich`.
 
 ## Getting started
 
@@ -54,7 +86,9 @@ Export your library from each site you use:
 - **Hardcover**: Settings > Export, in Hardcover's own CSV format (not the
   Goodreads-format one).
 
-Put the files in one folder, and run the three stages:
+`ook doctor` checks that everything is in place -- settings, token, library,
+output folder -- and says what to do next, at any point. Put the files in
+one folder, and run the three stages:
 
 ```console
 $ ook ingest export     # import every export in the folder
@@ -67,6 +101,14 @@ export replaces the older one. The sites often track different editions of
 a book, so `resolve` asks Hardcover, which knows which editions belong
 together. Answers are kept: running either again asks only about what is
 new. For a library of a hundred-odd books, all three take about two minutes.
+
+Hardcover allows 60 requests a minute and 5,000 a day, and ook keeps to about
+one a second. Lookups go in batches -- a hundred ISBNs, fifty books, five
+series a request -- and only a row that needs a search costs a request of its
+own, so a library of a few thousand books stays well inside a day's
+allowance, though its first `resolve` and `enrich` take a while. Everything
+fetched is saved as it arrives: an interrupted run carries on where it
+stopped.
 
 To keep it current, `ook sync` brings in what changed on Hardcover -- new
 books, statuses, ratings, and every read with the edition read, re-reads
@@ -96,6 +138,7 @@ $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 
 | `correct`, `corrections` | Fix a status, rating or edition in ook; it survives re-imports and syncs |
 | `to-read-export` | Files each site can import, so all three to-read lists match the library's |
 | `describe-schema`, `query`, `ui` | See what is there, and ask it anything in SQL |
+| `doctor` | Whether ook is set up, and what to do next; changes nothing |
 | `ingest`, `resolve`, `enrich`, `sync`, `merge` | The pipeline |
 
 A title is forgiving: case, punctuation, a leading "The" and small
@@ -176,10 +219,10 @@ In `.env`, or the environment:
 
 | Variable | Purpose |
 |---|---|
-| `HARDCOVER_API_TOKEN` | Hardcover API token: for resolve, enrich and sync. |
+| `HARDCOVER_API_TOKEN` | Hardcover API token: for resolve, enrich and sync. Keep it private: it acts as you. |
 | `OOK_RATING_PRIORITY` | Which site's rating to use, e.g. `storygraph,hardcover,goodreads`. |
 | `OOK_SOURCE_PRIORITY` | Which site's edition to trust when no two agree. |
-| `OOK_DB` | Library location. Defaults to `data/ook.duckdb` in the checkout. |
+| `OOK_DB` | Library location. Defaults to `data/ook.duckdb` in the checkout, or the per-user folder when installed. Pages and exports go in `output/` beside it. |
 | `OOK_PLUGIN_PATH` | Extra folders to load plugins from. |
 | `OOK_MCP_READ_ONLY` | `true` for an MCP server with no tool that changes anything. |
 
@@ -191,7 +234,11 @@ After changing a priority, run `ook merge`. Your library, `.env`, `data/`,
 ```bash
 uv sync
 uv run pytest
+uv run ruff check
 ```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to propose a change, and
+[SECURITY.md](SECURITY.md) how to report a vulnerability privately.
 
 Tests never touch the network, and never read a real export: the fixtures are
 made-up files that reproduce each site's quirks, written by
@@ -206,6 +253,10 @@ StoryGraph or Hardcover. Book metadata comes from
 [Hardcover](https://hardcover.app) and [Open Library](https://openlibrary.org).
 The name is the Librarian's word; ook is not affiliated with the Discworld
 or its publishers.
+
+The banner's illustration (`docs/images/banner-art.jpg`) is AI-generated,
+made with MOSS-Image; the title and query card over it are drawn by
+`docs/images/banner.html`, and the query's results are made up.
 
 ## License
 

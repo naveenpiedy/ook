@@ -130,9 +130,55 @@ HARDCOVER_ROWS = [
 ]
 
 
+# A second library, in tests/fixtures/international: books whose titles and
+# authors are written differently on each site, or in scripts other than
+# Latin. Each book is on both sites and should merge into one. Kept apart
+# from the main fixtures so the many tests that count those are unaffected.
+
+INTERNATIONAL_GOODREADS_ROWS = [
+    # Accents on one site, none on the other; different capitalisation.
+    ["2001", "Cien años de soledad", "Gabriel García Márquez", "García Márquez, Gabriel", "",
+     '=""', '=""', "5", "Sudamericana", "Paperback", "471", "1967", "1967",
+     "2024/06/30", "2024/06/01", "", "", "read", "", "", "", "1", "0"],
+    # Cyrillic title and author.
+    ["2002", "Мастер и Маргарита", "Михаил Булгаков", "Булгаков, Михаил", "",
+     '=""', '=""', "4", "", "Paperback", "480", "1967", "1967",
+     "2024/08/15", "2024/08/01", "", "", "read", "", "", "", "1", "0"],
+    # Japanese, with no spaces between words or in the author's name.
+    ["2003", "ノルウェイの森", "村上春樹", "村上春樹", "",
+     '=""', '=""', "0", "講談社", "Paperback", "", "1987", "1987",
+     "", "2025/01/10", "to-read", "to-read (#1)", "to-read", "", "", "", "0", "0"],
+    # An author with one name.
+    ["2004", "The Odyssey", "Homer", "Homer", "Emily Wilson",
+     '=""', '=""', "0", "Norton", "Hardcover", "592", "2017", "-700",
+     "", "2025/02/01", "to-read", "to-read (#2)", "to-read", "", "", "", "0", "0"],
+    # A generational suffix that the other site leaves off.
+    ["2005", "Slaughterhouse-Five", "Kurt Vonnegut Jr.", "Vonnegut Jr., Kurt", "",
+     '=""', '=""', "4", "Dell", "Paperback", "275", "1991", "1969",
+     "2023/11/11", "2023/11/01", "", "", "read", "", "", "", "1", "0"],
+]
+
+INTERNATIONAL_STORYGRAPH_ROWS = [
+    ["Cien Años de Soledad", "Gabriel Garcia Marquez", "", "b1c2d3e4", "paperback", "read",
+     "2024/06/01", "2024/06/30", "2024/06/10-2024/06/30", "1", "", "", "", "", "", "", "",
+     "5.0", "", "", "", "", "No"],
+    ["Мастер и Маргарита", "Михаил Булгаков", "", "c1d2e3f4", "paperback", "read",
+     "2024/08/01", "2024/08/15", "2024/08/02-2024/08/15", "1", "", "", "", "", "", "", "",
+     "4.0", "", "", "", "", "No"],
+    ["ノルウェイの森", "村上春樹", "", "d1e2f3a4", "paperback", "to-read",
+     "2025/01/10", "", "", "0", "", "", "", "", "", "", "", "", "", "", "", "", "No"],
+    ["The Odyssey", "Homer", "Emily Wilson (Translator)", "e1f2a3b4", "hardcover", "to-read",
+     "2025/02/01", "", "", "0", "", "", "", "", "", "", "", "", "", "", "", "", "No"],
+    ["Slaughterhouse-Five", "Kurt Vonnegut", "", "f1a2b3c4", "paperback", "read",
+     "2023/11/01", "2023/11/11", "2023/11/04-2023/11/11", "1", "", "", "", "", "", "", "",
+     "4.0", "", "", "", "", "No"],
+]
+
+
 def write(name: str, header: list[str], rows: list[list[str]]) -> None:
     for row in rows:
         assert len(row) == len(header), (name, row[0], len(row), len(header))
+    (FIXTURES / name).parent.mkdir(parents=True, exist_ok=True)
     with (FIXTURES / name).open("w", encoding="utf-8", newline="") as file:
         writer = csv.writer(file, quoting=csv.QUOTE_MINIMAL, lineterminator="\n")
         writer.writerow(header)
@@ -144,6 +190,8 @@ def main() -> None:
     write("goodreads_library_export.csv", GOODREADS_HEADER, GOODREADS_ROWS)
     write("storygraph_export.csv", STORYGRAPH_HEADER, STORYGRAPH_ROWS)
     write("hardcover_export.csv", HARDCOVER_HEADER, HARDCOVER_ROWS)
+    write("international/goodreads_library_export.csv", GOODREADS_HEADER, INTERNATIONAL_GOODREADS_ROWS)
+    write("international/storygraph_export.csv", STORYGRAPH_HEADER, INTERNATIONAL_STORYGRAPH_ROWS)
 
 
 if __name__ == "__main__":

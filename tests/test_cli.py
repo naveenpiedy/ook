@@ -125,6 +125,14 @@ def test_bare_invocation_shows_help(app):
     assert "Usage" in result.output
 
 
+def test_version_is_the_installed_package_version(app):
+    from ook import __version__
+
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.output.strip() == f"ook {__version__}"
+
+
 # ------------------------------------- generated commands with required args
 
 def test_a_required_parameter_becomes_a_positional_argument(app):
@@ -559,3 +567,49 @@ def test_the_reporter_is_removed_after_a_command_fails(app, empty_conn):
     result = runner.invoke(app, ["describe-schema", "--table", "nope"])
     assert result.exit_code == 1
     assert progress_api.current_reporter() is None
+
+
+# ------------------------------------------------------ narrow terminals
+
+def rendered_at(width: int, rows: list[dict], monkeypatch) -> str:
+    """What `_render_rows` prints on a terminal `width` columns wide."""
+    import io
+
+    from rich.console import Console
+
+    from ook import cli
+
+    out = io.StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=out, width=width, color_system=None))
+    cli._render_rows(rows)
+    return out.getvalue()
+
+
+WIDE = [
+    {f"column_{n}": f"value{n}" for n in range(12)},
+    {f"column_{n}": f"other{n}" for n in range(12)},
+]
+
+
+def test_a_table_too_wide_for_the_terminal_is_shown_row_by_row(monkeypatch):
+    text = rendered_at(60, WIDE, monkeypatch)
+    assert "-- 1 --" in text and "-- 2 --" in text
+    # Every value is whole, on the line with its field's name.
+    assert any("Column 11" in line and "other11" in line for line in text.splitlines())
+
+
+def test_a_table_that_fits_stays_a_table(monkeypatch):
+    text = rendered_at(300, WIDE, monkeypatch)
+    assert "-- 1 --" not in text
+    assert "value11" in text and "Column 11" in text
+
+
+def test_a_squeezed_table_wraps_between_words_and_never_cuts_one(monkeypatch):
+    rows = [
+        {"source": "goodreads", "file_name": "goodreads_library_export.csv", "rows": 5,
+         "replaced_rows": 5, "same_file_as_before": True},
+    ]
+    text = rendered_at(80, rows, monkeypatch)
+    assert "-- 1 --" not in text
+    assert "goodreads_library_export.csv" in text
+    assert max(len(line) for line in text.splitlines()) <= 80

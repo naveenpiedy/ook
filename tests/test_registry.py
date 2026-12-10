@@ -399,6 +399,7 @@ def test_exactly_these_builtins_are_offered_over_mcp():
         "corrections": "read",
         "describe_schema": "read",
         "disagreements": "read",
+        "doctor": "read",
         "overview": "read",
         "pick": "read",
         "query": "read",

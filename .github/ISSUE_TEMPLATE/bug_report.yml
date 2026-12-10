@@ -1,0 +1,45 @@
+name: Bug report
+description: Something ook does wrong, or an error it should not give.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Please don't paste your export, your library or your Hardcover token.** If the problem depends on particular books, a few made-up rows in the same format that show it are the most useful thing you can give.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran, and what it printed. Error messages are worth pasting whole.
+      render: console
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: ook doctor
+      description: The output of `ook doctor`. It never shows your token, but it does show your folder paths; trim anything you would rather not share.
+      render: console
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: checkboxes
+    id: sites
+    attributes:
+      label: Which sites' exports are in your library?
+      options:
+        - label: Goodreads
+        - label: StoryGraph
+        - label: Hardcover

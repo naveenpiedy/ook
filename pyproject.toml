@@ -4,14 +4,36 @@ version = "0.1.0"
 description = "Query, analyse and explore your reading from Goodreads, StoryGraph and Hardcover."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Naveen Piedy" }]
+keywords = ["books", "reading", "goodreads", "storygraph", "hardcover", "duckdb", "mcp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Database",
+    "Topic :: Utilities",
+]
 dependencies = [
-    "duckdb>=1.1",
+    "duckdb>=2.0",
     "pydantic>=2.13.5",
     "python-dotenv>=1.0",
     "requests>=2.34.2",
     "typer>=0.27.2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/naveenpiedy/ook"
+Documentation = "https://github.com/naveenpiedy/ook/tree/main/docs"
+Issues = "https://github.com/naveenpiedy/ook/issues"
+Changelog = "https://github.com/naveenpiedy/ook/blob/main/CHANGELOG.md"
 
 [project.scripts]
 ook = "ook.cli:main"
@@ -26,10 +48,11 @@ mcp = [
 dev = [
     "fastmcp>=4.1.2,<5",
     "pytest>=8.0",
+    "ruff>=0.14",
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
@@ -37,3 +60,20 @@ packages = ["src/ook"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+# Errors and likely bugs, plus import order; not style. The formatter is not
+# used, so line length is advisory (E501 is not selected).
+select = ["E4", "E7", "E9", "F", "B", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests import fixtures from conftest and from each other and take them as
+# parameters of the same name, which pyflakes reads as a redefinition.
+"tests/**" = ["F811"]
+# Each disagreement's helper is defined and called within one iteration of
+# the loop, so it always sees that iteration's values.
+"src/ook/core/plugins/corrections.py" = ["B023"]

@@ -23,7 +23,7 @@ import re
 from typing import Literal
 
 from ook.core import db
-from ook.core.errors import OokError, NoResultError
+from ook.core.errors import NoResultError, OokError
 from ook.core.querying import Scalar, to_scalar
 from ook.core.results import Result
 

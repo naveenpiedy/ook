@@ -43,8 +43,9 @@ from ook.core.errors import (
     DatabaseBusyError,
     DatabaseRecoveryError,
     EmptyDatabaseError,
-    OokError,
     NoDatabaseError,
+    NotALibraryError,
+    OokError,
 )
 
 #: The schema version this ook brings a library to: one past the last
@@ -410,6 +411,13 @@ def _open(
     except duckdb.IOException as error:
         if in_memory or not target.exists():
             raise
+        if "not a valid DuckDB database" in str(error):
+            # Every other I/O failure on a file that exists is the lock;
+            # this one is a wrong path, and saying "in use" would mislead.
+            raise NotALibraryError(
+                f"{target} is not an ook library: it is not a DuckDB database. "
+                f"Check OOK_DB or --db, which should name an ook.duckdb file."
+            ) from error
         raise DatabaseBusyError(
             f"The database at {target} is in use by another process -- most "
             f"likely another `ook` command, or an MCP server in the middle "
@@ -506,7 +514,7 @@ def query(sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
         if cursor.description is None:
             return []
         columns = [d[0] for d in cursor.description]
-        return [dict(zip(columns, row)) for row in cursor.fetchall()]
+        return [dict(zip(columns, row, strict=False)) for row in cursor.fetchall()]
 
 
 # ------------------------------------------------------------------ bulk writes

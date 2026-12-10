@@ -66,6 +66,7 @@ def test_found_from_a_subdirectory(tmp_path, monkeypatch):
 def test_no_env_file_is_not_an_error(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(config, "_CHECKOUT", tmp_path)  # and no checkout .env either
+    monkeypatch.setattr(config, "data_dir", lambda: tmp_path / "data")  # nor a per-user one
     assert config.load_env_file() is False
     assert config.hardcover_token() is None
 
@@ -104,6 +105,28 @@ def test_database_path_falls_back_to_a_per_user_directory_when_installed(tmp_pat
     assert config.checkout_dir() is None
     assert config.db_path().parent.name == config.APP_NAME
     assert config.db_path().name == "ook.duckdb"
+
+
+def test_installed_the_env_beside_the_library_is_used(tmp_path, monkeypatch):
+    """Installed as a tool there is no checkout, so the per-user data folder
+    holds the .env, as it holds the library."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr(config, "_CHECKOUT", tmp_path / "site-packages")
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / ".env").write_text("HARDCOVER_API_TOKEN=installed\n", encoding="utf-8")
+    monkeypatch.setattr(config, "data_dir", lambda: data)
+
+    assert config.find_env_file() == data / ".env"
+
+
+def test_the_output_folder_sits_beside_the_library(tmp_path, monkeypatch):
+    """A library kept elsewhere keeps its pages and exports with it."""
+    monkeypatch.setenv(config.DB_PATH_ENV, str(tmp_path / "books" / "mine.duckdb"))
+    assert config.output_dir() == tmp_path / "books" / "output"
+    assert config.output_dir(tmp_path / "other" / "x.duckdb") == tmp_path / "other" / "output"
 
 
 # ------------------------------------------------------------------ site priorities

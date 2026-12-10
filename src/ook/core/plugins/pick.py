@@ -20,7 +20,7 @@ series while an earlier one, published, is also on the to-read list: The
 Return of the King waits for The Fellowship of the Ring, and the earlier
 book's reasons name what follows it. That holds whatever the filters, so a
 mood never hands over the third book of a trilogy. The series is the book's
-main one, Discworld included, as Naveen decided (2026-12-09) -- except for
+main one, Discworld included, by design -- except for
 the next book of a series in progress, which is never held back.
 
 Filters then narrow the list: moods (Hardcover readers' tags, every one

@@ -50,10 +50,10 @@ from typing import Annotated, Any
 import typer
 
 from ook import config
-from ook.prompts import PROMPTS
 from ook.core import db, registry
-from ook.core.errors import DatabaseBusyError, OokError, NoDatabaseError
+from ook.core.errors import DatabaseBusyError, NoDatabaseError, OokError
 from ook.core.registry import Plugin
+from ook.prompts import PROMPTS
 
 try:
     from fastmcp import FastMCP
@@ -293,14 +293,14 @@ def build_server(
             ``OOK_MCP_READ_ONLY``.
         plugins: The plugins to consider. Defaults to everything discovered,
             built-in and third-party.
-        output_dir: Where tools may write files. Defaults to
-            :func:`config.output_dir`.
+        output_dir: Where tools may write files. Defaults to the `output`
+            folder beside `database`.
     """
     if FastMCP is None:
         raise RuntimeError(_MISSING_EXTRA)
 
     database = Path(database) if database is not None else config.db_path()
-    output_dir = Path(output_dir) if output_dir is not None else config.output_dir()
+    output_dir = Path(output_dir) if output_dir is not None else config.output_dir(database)
     read_only = config.mcp_read_only() if read_only is None else read_only
     plugins = registry.discover() if plugins is None else plugins
 

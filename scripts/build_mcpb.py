@@ -7,7 +7,7 @@ start.
 
 The official `mcpb pack` would do, but needs Node; this needs nothing beyond
 the standard library. It also packs from a list of what to include rather
-than a list of what to leave out, so a user's `.env`, library or Letterboxd
+than a list of what to leave out, so a user's `.env`, library or reading-site
 export can never end up inside a bundle they share.
 
     uv run python scripts/build_mcpb.py             # -> dist/ook-<version>.mcpb

@@ -193,10 +193,18 @@ FROM staging_hardcover;
 CREATE OR REPLACE MACRO ook_text_key(t) AS
     regexp_replace(lower(strip_accents(coalesce(t, ''))), '[^\p{L}\p{N}]', '', 'g');
 
+-- The last word of a name that is not a generational suffix, as a text
+-- key: one site writes "Kurt Vonnegut Jr.", another "Kurt Vonnegut".
+-- Mirrors resolve.surname, which a test checks.
+CREATE OR REPLACE MACRO ook_surname(name) AS
+    coalesce(list_last(list_filter(
+        list_transform(string_split(replace(coalesce(name, ''), ',', ' '), ' '),
+                       lambda part: ook_text_key(part)),
+        lambda key: key <> '' AND key NOT IN ('jr', 'sr', 'ii', 'iii', 'iv'))), '');
+
 -- A book's title and its first author's surname, as one cache key.
 CREATE OR REPLACE MACRO ook_lookup_key(title, authors) AS
-    ook_text_key(title) || '|'
-    || ook_text_key(list_last(string_split(trim(coalesce(authors[1], '')), ' ')));
+    ook_text_key(title) || '|' || ook_surname(authors[1]);
 
 CREATE TABLE IF NOT EXISTS isbn_lookups (
     isbn                 VARCHAR PRIMARY KEY,

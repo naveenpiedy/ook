@@ -8,12 +8,12 @@ from ook.core import db, progress
 from ook.core import enrich as enriching
 from ook.core import ingest as ingesting
 from ook.core import merge as merging
-from ook.core.merge import MergeResult, library_summary
 from ook.core import resolve as resolving
 from ook.core import sync as syncing
 from ook.core.errors import EmptyDatabaseError
 from ook.core.hardcover import HardcoverClient
 from ook.core.ingest import ExportFormatError, Source
+from ook.core.merge import MergeResult, library_summary
 from ook.core.openlibrary import OpenLibraryClient
 from ook.core.registry import plugin
 from ook.core.results import Result

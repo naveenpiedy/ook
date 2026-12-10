@@ -16,6 +16,7 @@ import json
 import sys
 import threading
 import typing
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -34,11 +35,12 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 from rich.table import Table
+from rich.text import Text
 
-from contextlib import contextmanager
-
-from ook.core import asking, db, progress as progress_api, registry
-from ook.core.errors import OokError, MissingArgumentError, NoDatabaseError
+from ook import __version__
+from ook.core import asking, db, registry
+from ook.core import progress as progress_api
+from ook.core.errors import MissingArgumentError, NoDatabaseError, OokError
 from ook.core.registry import Plugin
 
 #: Parameter name used internally for the --json flag. Underscore-prefixed so
@@ -75,6 +77,13 @@ def build_app() -> typer.Typer:
     return app
 
 
+def _show_version(value: bool) -> None:
+    """Print the version and stop, before any library is opened."""
+    if value:
+        console.print(f"ook {__version__}", highlight=False)
+        raise typer.Exit()
+
+
 def _root(
     ctx: typer.Context,
     database: Annotated[
@@ -85,6 +94,15 @@ def _root(
             help="Database file to use. Defaults to data/ook.duckdb in this checkout.",
         ),
     ] = None,
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            help="Show ook's version and exit.",
+            is_eager=True,
+            callback=_show_version,
+        ),
+    ] = False,
 ) -> None:
     """Query and explore your reading: Goodreads, StoryGraph and Hardcover."""
     if database is None:
@@ -183,6 +201,12 @@ def _build_command(item: Plugin):
                 # Expected outcomes, not crashes: a clear message beats a traceback.
                 raise _fail(exc) from None
         _render(result, as_json=as_json)
+
+        # A result can say the command failed though it ran -- doctor finding
+        # a problem, say -- so scripts and CI can tell from the exit code.
+        exit_code = getattr(result, "exit_code", 0)
+        if exit_code:
+            raise typer.Exit(code=exit_code)
 
         if item.serves:
             # Whatever this started dies with the process, so hold it open.
@@ -351,15 +375,82 @@ def _render_record(record: dict[str, Any]) -> None:
     console.print(table)
 
 
+#: A cell longer than this may wrap onto more lines rather than claim the
+#: width, so one long description or title cannot by itself force a table
+#: into the expanded layout.
+_FOLDED_CELL = 40
+
+
 def _render_rows(rows: list[dict[str, Any]], title: str | None = None) -> None:
-    """Render a list of results as a table, one row each."""
-    table = Table(header_style="bold cyan", title=title)
-    for key in rows[0]:
-        table.add_column(_humanise(key), overflow="fold")
-    for row in rows:
-        table.add_row(*(_format(value) for value in row.values()))
-    console.print(table)
+    """Render a list of results as a table, one row each.
+
+    A table with more columns than the terminal has room for would squeeze
+    every column to a few characters, one word a line, and be unreadable.
+    Such rows are shown one after another instead, each as its own list of
+    fields, as `psql`'s expanded display does. A table that fits only once
+    squeezed is squeezed here rather than by rich, which would cut through
+    a file name sooner than wrap the column beside it between words.
+    """
+    headers = [_humanise(key) for key in rows[0]]
+    cells = [[_format(value) for value in row.values()] for row in rows]
+    room = console.width - 3 * len(headers) - 1  # a space either side, and a border
+    least = _column_widths(headers, cells, longest_word=True)
+    if sum(least) > room:
+        _render_rows_expanded(headers, cells, title)
+    else:
+        widths = _squeeze(_column_widths(headers, cells, longest_word=False), least, room)
+        table = Table(header_style="bold cyan", title=title)
+        for header, width in zip(headers, widths, strict=True):
+            table.add_column(header, overflow="fold", width=width)
+        for row in cells:
+            table.add_row(*row)
+        console.print(table)
     console.print(f"[dim]{len(rows)} row{'s' if len(rows) != 1 else ''}[/dim]")
+
+
+def _column_widths(headers: list[str], cells: list[list[str]], *, longest_word: bool) -> list[int]:
+    """Each column's widest cell, or, with `longest_word`, its longest word.
+
+    A cell may wrap between words and stay readable; it stops reading well
+    once a single word has to be cut, so the longest word, up to
+    `_FOLDED_CELL`, is as narrow as a column should go.
+    """
+    widths = [0] * len(headers)
+    for row in [headers, *cells]:
+        for n, cell in enumerate(row):
+            plain = Text.from_markup(cell).plain
+            if longest_word:
+                width = min(max((len(word) for word in plain.split()), default=0), _FOLDED_CELL)
+            else:
+                width = max((len(line) for line in plain.splitlines()), default=0)
+            widths[n] = max(widths[n], width)
+    return widths
+
+
+def _squeeze(widths: list[int], least: list[int], room: int) -> list[int]:
+    """Narrow the widest columns, never below `least`, until they fit `room`."""
+    widths = list(widths)
+    while sum(widths) > room:
+        n = max(
+            (i for i in range(len(widths)) if widths[i] > least[i]),
+            key=lambda i: widths[i],
+        )
+        widths[n] -= 1
+    return widths
+
+
+def _render_rows_expanded(headers: list[str], cells: list[list[str]], title: str | None) -> None:
+    """Render rows one after another, each as a field/value list."""
+    if title:
+        console.print(f"[bold]{title}[/bold]")
+    for n, row in enumerate(cells, start=1):
+        console.print(f"[dim]-- {n} --[/dim]")
+        table = Table(show_header=False, box=None, padding=(0, 2, 0, 0))
+        table.add_column(style="bold cyan")
+        table.add_column(overflow="fold")
+        for header, cell in zip(headers, row, strict=True):
+            table.add_row(header, cell)
+        console.print(table)
 
 
 def _humanise(key: str) -> str:

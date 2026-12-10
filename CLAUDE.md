@@ -2,17 +2,18 @@
 
 Query and explore one person's reading -- exported from Goodreads, StoryGraph
 and Hardcover, kept current from Hardcover's API -- from a CLI (`ook`) and an
-MCP server (`ook-mcp`). The books
-counterpart of Project Summer (github.com/naveenpiedy/projectsummer), whose
-generic core (registry, CLI generation, DuckDB sessions, query, catalog) was
-copied here rather than shared. One user per DuckDB file, nothing personal or
-machine-specific in the repo.
+MCP server (`ook-mcp`). The books counterpart of Project Summer
+(github.com/naveenpiedy/projectsummer), whose generic core (registry, CLI
+generation, DuckDB sessions, query, catalog) was copied here rather than
+shared. One user per DuckDB file, nothing personal or machine-specific in the
+repo.
 
 ## Commands
 
 ```bash
 uv sync                          # includes dev deps (pytest)
-uv run pytest                    # ~690 tests, ~120s, no network
+uv run pytest                    # ~710 tests, ~2-3 minutes, no network
+uv run ruff check                # lint, as CI runs it
 uv run ook --help                # CLI, generated from the registry
 uv run ook ingest export         # import every export in a folder
 uv run ook resolve               # place rows on Hardcover books (network)
@@ -25,9 +26,10 @@ uv run ook to-read-export        # a Goodreads-format CSV per site
 uv run ook-mcp                   # MCP server over stdio
 ```
 
-The real library is `data/ook.duckdb` in this checkout (gitignored); real
-exports live in `export/` (gitignored). Don't run write commands against the
-real library without asking.
+A developer's own library is `data/ook.duckdb` in the checkout (gitignored),
+and their exports live in `export/` (gitignored). Don't run write commands
+against someone's real library without asking; try changes on a copy, or on
+a library built from `tests/fixtures/` with `OOK_DB` pointing elsewhere.
 
 ## Where things are
 
@@ -57,10 +59,11 @@ real library without asking.
 | `src/ook/core/exporting.py`, `plugins/exports.py` | to-read-export: Goodreads-format files for each site |
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
-| `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`; a test checks they match |
+| `src/ook/core/doctor.py`, `plugins/doctor.py` | doctor: each check, and its rules (change nothing, never show the token) |
+| `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`, and `fixtures/international/` (other scripts, accents, suffixes); a test checks they match |
 | `docs/*.md` | CLI guide, MCP guide, cookbook, data model, troubleshooting; `test_docs.py` checks each names what it covers |
 | `docs/cookbook.md` | Query recipes; `test_cookbook.py` runs every one on the fixture library |
-| `docs/images/banner.html` | The README banner: Naveen's illustration (`banner-art.jpg`, made with MiniMax H3) with the title and query card laid over it; how to redraw is in the file |
+| `docs/images/banner.html` | The README banner: an AI-generated illustration (`banner-art.jpg`, MOSS-Image) with the title and query card laid over it; how to redraw is in the file |
 
 ## Rules the code depends on
 
@@ -86,12 +89,11 @@ Inherited from Project Summer, and still true here:
   re-applied for descriptions and views. Never edit a committed migration.
   For the merged tables a new column is enough (the next merge fills it);
   for staging, caches and `corrections` the migration must carry the data
-  across -- try it on a copy of the real library first. No foreign keys.
+  across -- try it on a copy of a real library first. No foreign keys.
   Every table and column needs a `COMMENT ON` (a test enforces it), and
   every table goes in `catalog.PUBLIC_RELATIONS` or `INTERNAL_RELATIONS` (a
   test enforces that too). Migrations are our own small runner, not
-  Alembic: Naveen's choice (2026-12-09), as ook has no SQLAlchemy models and
-  must upgrade itself on open.
+  Alembic, as ook has no SQLAlchemy models and must upgrade itself on open.
 - **Bulk writes** go through one JSON document and `json_transform`, not
   `executemany` (see `ingest._store`).
 - **Distributable.** No hardcoded paths or usernames; config comes from env
@@ -117,8 +119,10 @@ Specific to ook:
   never read as "not found", because a not-found answer is cached.
 - **Matching is strict.** A title/author match needs both to agree;
   subtitles count only when one side has none. Uncertain rows are left
-  unplaced, never guessed. `resolve.text_key` mirrors the `ook_text_key`
-  SQL macro (a test checks).
+  unplaced, never guessed. Authors agree by surname: the last word that is
+  not a generational suffix (Jr., Sr., II-IV). `resolve.text_key` and
+  `resolve.surname` mirror the `ook_text_key` and `ook_surname` SQL macros
+  (tests check).
 - **The library tables are derived.** `books`, `reads`, `editions`,
   `book_contributors`, `book_series`, `book_shelves` and `my_impressions`
   are rebuilt whole by `merge_all`; never edit them in place, change the
@@ -141,31 +145,15 @@ Specific to ook:
 
 ## Repository
 
-Private on GitHub at naveenpiedy/ook (set up 2026-12-09); only Naveen has
-access. CI (`.github/workflows/tests.yml`) runs the tests on Ubuntu for
-Python 3.11-3.14 and on Windows for 3.14, on every push to `main` and every
-pull request. A ruleset, "Protect main", blocks force-pushes and deleting
-`main`; ordinary pushes go straight in. Dependabot raises security alerts
-and fixes, and weekly update pull requests for uv packages and Actions
+github.com/naveenpiedy/ook. CI (`.github/workflows/tests.yml`) runs the
+tests on Ubuntu for Python 3.11-3.14 and on Windows and macOS for 3.14, and
+`ruff check` (rules in `pyproject.toml`), on every push to `main` and every
+pull request. Dependabot raises security alerts and
+fixes, and weekly update pull requests for uv packages and Actions
 (`.github/dependabot.yml`). Actions may only use GitHub-owned and verified
 actions plus `astral-sh/setup-uv`: a workflow needing another action needs
 it allowed in the repository's Actions settings first. The default workflow
 token is read-only.
-
-## On Naveen's machine
-
-- The CLI is a uv tool, editable from this checkout (like `summer`):
-  `uv tool install --editable . --with "fastmcp>=4.1.2,<5"`, so `ook` works
-  in any folder and code changes apply at once. Run from elsewhere it uses
-  this checkout's `data/` and `.env`.
-- Claude Desktop (and its Code tab) gets ook as a **desktop extension**, as
-  Summer is, by Naveen's choice (2026-12-09) -- not as a local server entry
-  in `claude_desktop_config.json`. It is the **launcher** build
-  (`scripts/build_mcpb.py --launcher`): the extension starts the uv tool's
-  editable `ook-mcp`, so code changes need only a Claude Desktop restart,
-  never a reinstall. Rebuild and reinstall only if the tool's path or the
-  manifest's settings change. Its settings carry the library path, token
-  and priorities, and must match `.env`.
 
 ## Style
 
@@ -173,10 +161,10 @@ As Project Summer: docstrings and comments explain *why*, in full sentences,
 British spelling. Error messages say what to do next. Commit subjects are
 imperative and short.
 
-## Merge rules (decided with Naveen)
+## Merge rules
 
-The merge's rules are decisions, not implementation details: change them
-only with Naveen.
+The merge's rules are project decisions, not implementation details: change
+them only with the maintainer's agreement.
 
 - A book is the work, across editions and sites, keyed by Hardcover book id
   (a stable negative id for one Hardcover lacks). A book on one site only
@@ -185,24 +173,23 @@ only with Naveen.
   but a dnf on StoryGraph or Hardcover beats a Goodreads read (Goodreads has
   no dnf). A finish date means read.
 - **Rating**: the first site in `OOK_RATING_PRIORITY` that has one; every
-  site's rating kept beside it. Naveen: storygraph,hardcover,goodreads.
+  site's rating kept beside it.
 - **Reads**: dates are not a preference. Reads on different sites within 7
   days are one read (the agreed date; on a tie the later, as Goodreads runs
   a day early); further apart they are re-reads. Counted but undated reads
   (Goodreads "read twice") are kept with no dates. Synced Hardcover reads
   each carry their own edition and beat the export's single dates.
 - **A read's edition**: one two sites agree on, otherwise the first site in
-  `OOK_SOURCE_PRIORITY` that names one. Naveen: goodreads,storygraph,hardcover.
-  To-read books have no edition: which one will be read is not decided.
+  `OOK_SOURCE_PRIORITY` that names one. To-read books have no edition:
+  which one will be read is not decided.
 - **Shelves**: one shelf per letters-and-digits key across sites, named as
   Hardcover names it if any book has it there; Goodreads' read, to-read and
   currently-reading shelves are statuses and left out.
 - **Corrections** (status, rating, a read's edition) are applied on top of
-  all of the above.
+  all of the above. There is deliberately no "same as" correction joining
+  two books: fix a split book on the site that splits it.
 
-## Current state (2026-12-09)
-
-**Built**, all tested and on `main`:
+## What it does
 
 | Command | What it does |
 |---|---|
@@ -221,57 +208,17 @@ only with Naveen.
 | `pick` | What to read next from the to-read list, by mood, genre and length, with reasons |
 | `taste` | Authors, genres and moods rated above or below the reader's usual, shrunk for small samples |
 | `year-in-review` | One HTML page for a year: numbers, months, covers, highlights, ratings, authors, tags, series |
+| `doctor` | Checks settings, library, output folder, token, MCP dependencies and plugins; changes nothing; exits 1 on a failure |
 
 Over MCP: `describe_schema`, `overview`, `query`, `sync`, `correct`,
 `to_read_export` and `year_in_review` are listed; `book`, `stats`, `series`,
-`pick`, `taste`, `disagreements` and `corrections` are found by search.
+`pick`, `taste`, `disagreements`, `corrections` and `doctor` are found by
+search.
 Prompts: year_in_review, what_should_i_read_next, taste_profile,
 author_deep_dive, catch_up. The README is the front page: banner, install,
 getting started, what it does, merge rules, configuration, and links to
 `docs/` (using-the-cli, mcp, cookbook, data-model, troubleshooting), which
 hold the detail.
-
-**The real library**: 118 books (57 read, 59 to-read, 1 reading, 1 dnf), 62
-reads, 57 editions, 14 shelves, 43 series fetched (11 in progress), impressions for 13 books, 1 correction
-(Hogfather's read edition: the 1996 Harper mass-market paperback; all three
-sites wrongly say Kindle). 7 books lack a cover and 14 a description: Batman
-single issues, the unannounced Percy Jackson #8, an authorless Norse
-Mythology duplicate in the Hardcover library, a Subtle Art gift-edition
-record. In `data/output/`: `year-in-review-2026.html` (14 books, written after
-the Art of Batting fix) and `to-read/`, the to-read export's three files,
-not yet imported on the sites (import Hardcover's first and check it).
-
-**Known data issues, Naveen's to fix on the sites if he wants**:
-`disagreements` finds 15 status differences (books Hardcover still has as
-to-read: 11 Batman issues, three Christies, Men at Arms) and 17 edition
-differences. The Art of Batting was split in two: Goodreads has it twice,
-and its read row's ISBN (9781399416542) is on Hardcover book 2257513, a
-0-reader duplicate, while every other row is on 2354581. Fixed in the local
-Goodreads export on 2026-12-09, at Naveen's request: the read row now
-carries ISBN 9781399416566 and the to-read duplicate is gone (originals of
-the export and the library in `data/backups/2026-12-09-art-of-batting/`).
-Goodreads itself is unchanged, so a fresh Goodreads export brings the split
-back until the same change is made there. ook has no `--same-as`
-correction, by Naveen's choice. Goodreads has 20 to-read books
-the other sites lack.
-
-## Next steps
-
-Everything Naveen set out on 2026-12-09 is built. Each step is planned and
-agreed with him before building, and paused after.
-
-1. **Recommendation engine** (waiting, by Naveen's choice). Open decision for Naveen: rank only the
-   to-read list, or also discover books not in the library. Sketch: a small,
-   explainable model learned from ~58 rated books (feature averages with
-   shrinkage) scores candidates; candidates for discovery come from series
-   in progress, favourite authors, Hardcover lists holding favourites, then
-   Open Library subjects, cached; a "not interested" table keeps rejected
-   suggestions away; check it by hiding the last 10 rated books.
-
-Possible later: `writing-a-plugin.md` (as Summer has) if someone besides
-Naveen writes ook plugins; `correct` setting a read's format (29 of 61 reads
-have none, which thins stats' formats before 2026); read status in the
-to-read export.
 
 Small things to keep in mind: new read tools want a line in the MCP prompts
 that should use them; the MCP prompts mention tables by name, so renaming a
@@ -280,64 +227,86 @@ table means updating `prompts.py`. A new command must appear as `ook
 `docs/mcp.md`, and a new table in `docs/data-model.md`: `test_docs.py`
 fails otherwise. A renamed column breaks the cookbook's tests, on purpose.
 
-## History
+## Design decisions
 
-All on 2026-12-09, in this order: skeleton and ingest; resolve (swapped
-ahead of the merge, because ISBNs alone link only about half the rows);
-merge and enrich together; sync; MCP server and packaging; the book card;
-disagreements and corrections; shelves and impressions; the README banner;
-migrations; the to-read export. The export was decided with Naveen: the
-list is the merged library's want books (so a book read anywhere is never
-re-added), each site gets only the books it lacks entirely (re-importing
-duplicates on StoryGraph and may reshelve on Goodreads), read status is
-left out, and a site never imported gets no file. How Hardcover's import
-treats it was unknown when built: import its file first and check. Then
-stats, whose rules are in its module docstring: a read belongs to the
-period it finished, undated reads only to the total, a DNF adds no pages
-or rating, ratings are per book, pace only from reads with both dates.
-Then series: enrich caches every series of a library book whole in
-`hardcover_series` and `hardcover_series_books` (Hardcover's full list,
-noise included, refetched after 30 days) and the series command picks one
-book per whole-number position -- the library's, else the canonical record
-with the most users, omnibus flags only breaking ties (Hardcover marks The
-Lost Hero one) -- so the rule can change without refetching. A position
-with only duplicate records is skipped (a misnumbered translation); an
-undated book borrows its duplicates' dates, else is upcoming, never
-inferred from later books (Camp Half-Blood is a reading order).
-Then pick: the series logic moved to `core/series.py` so pick shares it.
-Ranking, as agreed: next in a series in progress first, then the reader's
-average for the author (an unread author counts as the overall average),
-then Hardcover readers' rating, then longest waiting. Moods must all match;
-a genre matches as part of a name, "-our" folded to "-or"; short is under
-250 pages, long over 450; unpublished books are never picked. A later
-book of its main series waits while an earlier published one is on the
-to-read list, whatever the filters, Discworld included (Naveen's call),
-unless it is next in a series in progress; the earlier book's reasons name
-what follows it. Then taste, as agreed: only rated reads; each kind
-(author, genre, Hardcover mood, the reader's own StoryGraph mood) measured
-against the average of rated books carrying any tag of that kind, since
-untagged comics rated lower would flatter every tag; shrunk as if three
-more books at the baseline were read; genres folded as pick folds them.
-Pick gained a taste-fit step after the author rating: the mean difference
-of a book's genres and moods with two or more books behind them.
-Then the year-in-review page, as agreed: covers linked from Hardcover, not
-downloaded (no network to build it; a tile in the cover colour when one
-cannot load), one file with inline SVG and no script, plain facts (the MCP
-prompt writes the prose), numbers from core/stats.py so it agrees with
-stats. Writing it found a series bug, fixed: Hardcover files duplicates at
-wrong positions, and their links claimed a library book at several; each
-book now sits at one position (its own record's, then the record itself,
-then a duplicate's link). Poirot went from 10 of 45 to 7, Discworld 22 to 20.
-Then the docs, as agreed: five pages under `docs/` modelled on Summer's
-(no plugin guide yet), the README slimmed to a front page linking to them,
-a cookbook of 24 recipes run as tests on the merged fixture library, and
-tests that each page names every command, tool, prompt and table, and that
-links between pages resolve. The
-series fields come from introspecting Hardcover's API: its docs site
-refuses automated fetches.
-Hardcover's API: `me`, `user_books` with `user_book_reads`, `lists`,
+Each feature was planned before it was built; these are the choices behind
+them, so a change can respect or deliberately revisit them.
+
+- **Resolve before merge**: ISBNs alone link only about half the rows, so
+  every row is placed on a Hardcover book first. Rows left unplaced are
+  still merged, matched to each other by title and author.
+- **The to-read export**: the list is the merged library's want books (so a
+  book read anywhere is never re-added); each site gets only the books it
+  lacks entirely (re-importing duplicates on StoryGraph and may reshelve on
+  Goodreads); read status is left out; a site never imported gets no file.
+  How Hardcover's import treats the file is untested: import it there first
+  and check.
+- **Stats** (rules in its module docstring): a read belongs to the period it
+  finished, undated reads only to the total, a DNF adds no pages or rating,
+  ratings are per book, pace only from reads with both dates.
+- **Series**: enrich caches every series of a library book whole in
+  `hardcover_series` and `hardcover_series_books` (Hardcover's full list,
+  noise included, refetched after 30 days), and the series command picks
+  one book per whole-number position -- the library's, else the canonical
+  record with the most users, omnibus flags only breaking ties (Hardcover
+  marks The Lost Hero one) -- so the rule can change without refetching. A
+  position with only duplicate records is skipped (a misnumbered
+  translation); an undated book borrows its duplicates' dates, else is
+  upcoming, never inferred from later books (Camp Half-Blood is a reading
+  order). Hardcover files duplicates at wrong positions, so each library
+  book sits at one position: its own record's, then the record itself, then
+  a duplicate's link.
+- **Pick** shares the series logic in `core/series.py`. Ranking: next in a
+  series in progress first, then the reader's average for the author (an
+  unread author counts as the overall average), then taste fit (the mean
+  difference of a book's genres and moods with two or more books behind
+  them), then Hardcover readers' rating, then longest waiting. Moods must
+  all match; a genre matches as part of a name, "-our" folded to "-or";
+  short is under 250 pages, long over 450; unpublished books are never
+  picked. A later book of its main series waits while an earlier published
+  one is on the to-read list, whatever the filters, Discworld included,
+  unless it is next in a series in progress; the earlier book's reasons
+  name what follows it.
+- **Taste**: only rated reads; each kind (author, genre, Hardcover mood,
+  the reader's own StoryGraph mood) measured against the average of rated
+  books carrying any tag of that kind, since untagged comics rated lower
+  would flatter every tag; shrunk as if three more books at the baseline
+  were read; genres folded as pick folds them.
+- **Doctor**: changes nothing and creates nothing (a library is opened
+  only if its file exists), never shows the token, and is offline unless
+  `--online`. Fail means ook cannot work, warn that it works less well;
+  a failure exits 1, via the result's `exit_code` property, which the CLI
+  honours for any result that has one.
+- **Year in review**: covers linked from Hardcover, not downloaded (no
+  network to build it; a tile in the cover colour when one cannot load),
+  one file with inline SVG and no script, plain facts (the MCP prompt
+  writes the prose), numbers from `core/stats.py` so it agrees with stats.
+- **Docs**: five pages under `docs/` modelled on Summer's, the README a
+  front page linking to them, a cookbook run as tests on the merged fixture
+  library, and tests that each page names every command, tool, prompt and
+  table, and that links between pages resolve.
+
+## External APIs
+
+Hardcover's API (its docs site refuses automated fetches, so fields were
+found by introspection): `me`, `user_books` with `user_book_reads`, `lists`,
 `editions` (by ISBN or id), `books` (by id), `series` (by id, with
 `book_series`: position, featured, compilation, and each book's
-`canonical_id` and `users_count`), `search`; status ids 1 want,
-2 reading, 3 read, 4 paused, 5 dnf, 6 ignored (left out). Open Library:
-`search.json` and `works/<id>.json`, no key.
+`canonical_id` and `users_count`), `search`; status ids 1 want, 2 reading,
+3 read, 4 paused, 5 dnf, 6 ignored (left out). Open Library: `search.json`
+and `works/<id>.json`, no key.
+
+## Roadmap
+
+Each step is planned and agreed with the maintainer before building.
+
+- **Recommendation engine.** Open question: rank only the to-read list, or
+  also discover books not in the library. Sketch: a small, explainable
+  model learned from the reader's rated books (feature averages with
+  shrinkage) scores candidates; candidates for discovery come from series
+  in progress, favourite authors, Hardcover lists holding favourites, then
+  Open Library subjects, cached; a "not interested" table keeps rejected
+  suggestions away; check it by hiding the last 10 rated books.
+- Possible later: `writing-a-plugin.md` (as Summer has); `correct` setting a
+  read's format (exports often lack it, which thins stats' formats); read
+  status in the to-read export.

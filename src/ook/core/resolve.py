@@ -380,9 +380,20 @@ def titles_agree(title: str, candidate: str, alternatives: list[str] | None = No
     )
 
 
+#: Generational suffixes, which one site writes and another leaves off --
+#: "Kurt Vonnegut Jr." and "Kurt Vonnegut" -- so they are never the surname.
+#: Mirrored in the schema's ``ook_surname`` macro.
+_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
+
+
 def surname(name: str) -> str:
-    parts = name.strip().split()
-    return text_key(parts[-1]) if parts else ""
+    """The last word of a name that is not a suffix, as a text key.
+
+    Mirrors the schema's ``ook_surname`` macro, which builds the cache key.
+    """
+    keys = [text_key(part) for part in name.replace(",", " ").split()]
+    keys = [key for key in keys if key and key not in _SUFFIXES]
+    return keys[-1] if keys else ""
 
 
 def authors_agree(author: str | None, candidates: list[str]) -> bool:
