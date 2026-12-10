@@ -20,11 +20,12 @@ body:
       label: What you expected
     validations:
       required: true
-  - type: input
-    id: version
+  - type: textarea
+    id: doctor
     attributes:
-      label: ook version
-      description: From `ook --version`.
+      label: ook doctor
+      description: The output of `ook doctor`. It never shows your token, but it does show your folder paths; trim anything you would rather not share.
+      render: console
     validations:
       required: true
   - type: dropdown

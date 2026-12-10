@@ -86,7 +86,9 @@ Export your library from each site you use:
 - **Hardcover**: Settings > Export, in Hardcover's own CSV format (not the
   Goodreads-format one).
 
-Put the files in one folder, and run the three stages:
+`ook doctor` checks that everything is in place -- settings, token, library,
+output folder -- and says what to do next, at any point. Put the files in
+one folder, and run the three stages:
 
 ```console
 $ ook ingest export     # import every export in the folder
@@ -136,6 +138,7 @@ $ ook query "SELECT unnest(genres) AS genre, count(*) FROM books WHERE status = 
 | `correct`, `corrections` | Fix a status, rating or edition in ook; it survives re-imports and syncs |
 | `to-read-export` | Files each site can import, so all three to-read lists match the library's |
 | `describe-schema`, `query`, `ui` | See what is there, and ask it anything in SQL |
+| `doctor` | Whether ook is set up, and what to do next; changes nothing |
 | `ingest`, `resolve`, `enrich`, `sync`, `merge` | The pipeline |
 
 A title is forgiving: case, punctuation, a leading "The" and small

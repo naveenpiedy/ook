@@ -28,6 +28,10 @@ class DatabaseBusyError(OokError):
     """Another process holds the database file's lock."""
 
 
+class NotALibraryError(OokError):
+    """The file named as the library is not a DuckDB database at all."""
+
+
 class DatabaseRecoveryError(OokError):
     """The database's write-ahead log cannot be replayed, so it will not open."""
 

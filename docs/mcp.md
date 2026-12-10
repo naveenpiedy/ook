@@ -87,6 +87,7 @@ and run the rest.
 | `taste` | Authors, genres and moods rated above or below your usual |
 | `disagreements` | Where the sites disagree, and what the library uses |
 | `corrections` | The corrections you have made |
+| `doctor` | Whether ook is set up, and what is left to do |
 
 Each does what the command of the same name does ([the CLI guide](using-the-cli.md)
 says more). Importing, resolving, enriching and merging stay with the CLI:

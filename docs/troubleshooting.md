@@ -4,7 +4,25 @@ ook's errors say what to do next, so the message is usually the answer. This
 page covers the ones that need more than a line, and the things that look
 wrong without an error.
 
+When something is not working and the message does not say why, start with
+
+```console
+$ ook doctor
+```
+
+which checks your settings, the library, the output folder, the Hardcover
+token and the MCP server's dependencies, and says what to do about anything
+amiss. It changes nothing. `ook doctor --online` also asks Hardcover whether
+it accepts your token, with one request. It exits with 1 when a check fails,
+so a script can tell.
+
 ## The library will not open
+
+### "is not an ook library"
+
+The file `OOK_DB` or `--db` names exists but is not a DuckDB database --
+usually a path pointing at an export or some other file by mistake. Point it
+at your `ook.duckdb`; `ook doctor` shows which path is in use.
 
 ### "is in use by another process"
 

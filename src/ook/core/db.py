@@ -44,6 +44,7 @@ from ook.core.errors import (
     DatabaseRecoveryError,
     EmptyDatabaseError,
     NoDatabaseError,
+    NotALibraryError,
     OokError,
 )
 
@@ -410,6 +411,13 @@ def _open(
     except duckdb.IOException as error:
         if in_memory or not target.exists():
             raise
+        if "not a valid DuckDB database" in str(error):
+            # Every other I/O failure on a file that exists is the lock;
+            # this one is a wrong path, and saying "in use" would mislead.
+            raise NotALibraryError(
+                f"{target} is not an ook library: it is not a DuckDB database. "
+                f"Check OOK_DB or --db, which should name an ook.duckdb file."
+            ) from error
         raise DatabaseBusyError(
             f"The database at {target} is in use by another process -- most "
             f"likely another `ook` command, or an MCP server in the middle "

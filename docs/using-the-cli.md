@@ -66,6 +66,22 @@ for `resolve` and `enrich`. Rows match best when your library is on
 Hardcover too, since `resolve` looks there first: if you use only Goodreads
 or StoryGraph, consider importing that export into Hardcover once.
 
+## Checking the setup
+
+```console
+$ ook doctor
+$ ook doctor --online
+```
+
+checks that ook is ready and says what to do next: the versions in use, the
+`.env` read and whether its settings are valid, the library -- whether it is
+there, opens and is current, and what is left to import, look up or enrich
+-- the output folder, the Hardcover token, the MCP server's dependencies and
+any plugins. It changes nothing, creates nothing and never shows the token.
+`--online` also asks Hardcover whether it accepts the token, and whose it
+is. It exits with 1 when a check fails, and 0 when there are only warnings.
+Include its output in a bug report.
+
 ## Keeping it current
 
 ```console

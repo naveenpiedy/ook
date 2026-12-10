@@ -202,6 +202,12 @@ def _build_command(item: Plugin):
                 raise _fail(exc) from None
         _render(result, as_json=as_json)
 
+        # A result can say the command failed though it ran -- doctor finding
+        # a problem, say -- so scripts and CI can tell from the exit code.
+        exit_code = getattr(result, "exit_code", 0)
+        if exit_code:
+            raise typer.Exit(code=exit_code)
+
         if item.serves:
             # Whatever this started dies with the process, so hold it open.
             _serve_until_interrupted()

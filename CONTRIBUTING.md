@@ -5,9 +5,10 @@ so a little coordination up front saves everyone's time.
 
 ## Before you start
 
-- **Bugs**: open an issue with the command you ran, what you expected and
-  what happened. Never paste your export, your library or your Hardcover
-  token -- a few made-up rows that show the problem are far more useful.
+- **Bugs**: open an issue with the command you ran, what you expected,
+  what happened, and the output of `ook doctor`. Never paste your export,
+  your library or your Hardcover token -- a few made-up rows that show the
+  problem are far more useful.
 - **Features and changes to behaviour**: open an issue to talk it over
   first. ook's merge rules, matching rules and rankings are deliberate
   decisions, written down in [CLAUDE.md](CLAUDE.md#merge-rules) and the

@@ -59,6 +59,7 @@ a library built from `tests/fixtures/` with `OOK_DB` pointing elsewhere.
 | `src/ook/core/exporting.py`, `plugins/exports.py` | to-read-export: Goodreads-format files for each site |
 | `src/ook/core/hardcover.py`, `openlibrary.py`, `http.py` | API clients; every request goes through `PoliteSession` |
 | `src/ook/core/querying.py`, `catalog.py` | `query` and `describe_schema` |
+| `src/ook/core/doctor.py`, `plugins/doctor.py` | doctor: each check, and its rules (change nothing, never show the token) |
 | `tests/make_fixtures.py` | Writes `tests/fixtures/*.csv`, and `fixtures/international/` (other scripts, accents, suffixes); a test checks they match |
 | `docs/*.md` | CLI guide, MCP guide, cookbook, data model, troubleshooting; `test_docs.py` checks each names what it covers |
 | `docs/cookbook.md` | Query recipes; `test_cookbook.py` runs every one on the fixture library |
@@ -207,10 +208,12 @@ them only with the maintainer's agreement.
 | `pick` | What to read next from the to-read list, by mood, genre and length, with reasons |
 | `taste` | Authors, genres and moods rated above or below the reader's usual, shrunk for small samples |
 | `year-in-review` | One HTML page for a year: numbers, months, covers, highlights, ratings, authors, tags, series |
+| `doctor` | Checks settings, library, output folder, token, MCP dependencies and plugins; changes nothing; exits 1 on a failure |
 
 Over MCP: `describe_schema`, `overview`, `query`, `sync`, `correct`,
 `to_read_export` and `year_in_review` are listed; `book`, `stats`, `series`,
-`pick`, `taste`, `disagreements` and `corrections` are found by search.
+`pick`, `taste`, `disagreements`, `corrections` and `doctor` are found by
+search.
 Prompts: year_in_review, what_should_i_read_next, taste_profile,
 author_deep_dive, catch_up. The README is the front page: banner, install,
 getting started, what it does, merge rules, configuration, and links to
@@ -269,6 +272,11 @@ them, so a change can respect or deliberately revisit them.
   books carrying any tag of that kind, since untagged comics rated lower
   would flatter every tag; shrunk as if three more books at the baseline
   were read; genres folded as pick folds them.
+- **Doctor**: changes nothing and creates nothing (a library is opened
+  only if its file exists), never shows the token, and is offline unless
+  `--online`. Fail means ook cannot work, warn that it works less well;
+  a failure exits 1, via the result's `exit_code` property, which the CLI
+  honours for any result that has one.
 - **Year in review**: covers linked from Hardcover, not downloaded (no
   network to build it; a tile in the cover colour when one cannot load),
   one file with inline SVG and no script, plain facts (the MCP prompt

@@ -7,6 +7,10 @@ change how the library is built, and says so here.
 ## Unreleased
 
 ### Added
+- `ook doctor`: checks settings, the library, the output folder, the
+  Hardcover token (with `--online`, against Hardcover), the MCP server's
+  dependencies and plugins, and says what to do next. It changes nothing,
+  and exits with 1 when a check fails. Over MCP it is found by search.
 - `ook --version`.
 - Install straight from GitHub as a uv tool:
   `uv tool install "ook[mcp] @ git+https://github.com/naveenpiedy/ook"`.
@@ -30,6 +34,8 @@ change how the library is built, and says so here.
   that fits only when squeezed wraps between words rather than cutting one.
 
 ### Fixed
+- A file that is not a DuckDB database, named as the library, is reported
+  as such instead of as "in use by another process".
 - An author written with a generational suffix on one site and without it
   on another -- "Kurt Vonnegut Jr." and "Kurt Vonnegut" -- is the same
   author: the surname skips Jr., Sr. and II-IV. Rows left unplaced by such
